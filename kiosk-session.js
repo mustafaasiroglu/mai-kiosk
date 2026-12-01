@@ -17,11 +17,12 @@ var KioskSession = (() => {
     if (address.origin !== location.origin) throw new Error('Arayüz yalnızca aynı sitede açılabilir.');
     if (location.protocol === 'file:') { location.assign(address.href); return; }
     const source = new URL(address);
-    if (kiosk && openSettings) source.searchParams.set('settings', 'open');
+    if (openSettings) source.searchParams.set('settings', 'open');
 
     const frame = document.createElement('iframe');
     frame.className = 'kiosk-session-view';
     frame.dataset.sessionView = view;
+    if (openSettings) frame.dataset.continueSettings = 'true';
     frame.title = kiosk ? 'Kiosk' : 'Copilot';
     frame.src = source.href;
     frame.referrerPolicy = 'same-origin';
@@ -53,6 +54,12 @@ var KioskSession = (() => {
   return {
     get fullscreenDocument() { return host ? host.fullscreenDocument : document; },
     setCleanup(callback) { onLeave = callback; },
+    takeSettingsContinuation() {
+      const frame = window.frameElement;
+      if (frame?.dataset.continueSettings !== 'true') return false;
+      delete frame.dataset.continueSettings;
+      return true;
+    },
     owns(source) { return Boolean(activeFrame && activeFrame.contentWindow === source); },
     switchFrom(source, view, openSettings) {
       if (!this.owns(source)) throw new Error('Bu arayüz ortak kiosk oturumuna bağlı değil.');

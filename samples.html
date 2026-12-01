@@ -63,7 +63,7 @@
   <p class="intro">Microsoft Foundry <strong>MAI-Image-2.7-Flash</strong> ile üretilen gerçek test çıktıları.
     Güncel fotoğraflarda aynı kamera referansı, tek elde ürün ve diğer elle gösterme pozu kullanılır.
     Minecraft ambalajı da pixel-art olarak hazırlanır. Laboratuvar metinlerini görselden önce <strong>gpt-5.4-mini</strong> üretir.</p>
-  <p class="intro">Altı tema için kayıtlı portreler gösterilir. Demo kamera ekranındaki girdi <a href="samples/reference.jpeg">ayrı bir örnek fotoğraftır</a>.
+  <p class="intro">Altı tema için kayıtlı portreler ve Lezzet 2.0 demo çıktısı gösterilir. Demo kamera ekranındaki girdi <a id="demoReference">ayrı bir örnek fotoğraftır</a>.
     Laboratuvar ambalajları ve kaynaklı nostaljik Podcast örneği kişi fotoğrafı kullanmaz.
     Her örnek kimliğinin en güncel çıktısı gösterilir; Laboratuvarda dört farklı lezzet vardır.
     Her kartta kiosk çıktısı, modelin ham PNG dosyası ve varsa prompt kaydı ayrı açılabilir.</p>
@@ -86,8 +86,9 @@
   <p id="empty" hidden>Bu filtrelere uygun örnek bulunamadı.</p>
   <noscript><p>Galeriyi görmek için JavaScript'i etkinleştirin.</p></noscript>
 </main>
-<script src="samples.js?v=20261130-3"></script>
+<script src="samples.js?v=20261201-2"></script>
 <script>
+  document.querySelector('#demoReference').href = SAMPLE_PHOTO_SOURCE;
   const kind = document.querySelector('#kind');
   const search = document.querySelector('#search');
   const gallery = document.querySelector('#gallery');
@@ -130,7 +131,7 @@
       const output = text('a', 'Kiosk çıktısı');
       output.href = sample.video || imageLink.href;
       links.append(output);
-      if (sample.raw || !sample.video) {
+      if (sample.raw || sample.kind === 'pack') {
         const raw = text('a', 'Ham PNG');
         raw.href = sample.raw || `${base}-raw.png`;
         links.append(raw);

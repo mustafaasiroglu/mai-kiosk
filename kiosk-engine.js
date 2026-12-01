@@ -2530,17 +2530,31 @@ function mockConcept(base, flavors, moment, variation = 0) {
 }
 
 const SavedSamples = {
-  download(exp, theme) {
+  isCocoStarPhotoDemo(productId, theme) {
+    return productId === 'cocostar' && (theme === 'snowglobe' || theme === 'blocky');
+  },
+  photoOverridePath(productId, theme) {
+    return this.isCocoStarPhotoDemo(productId, theme) ? `samples/photo-cocostar-${theme}.jpg` : null;
+  },
+  download(exp, theme, demoOverrideProductId) {
+    const override = exp === 'photo' && this.photoOverridePath(demoOverrideProductId, theme);
+    if (override) return new URL(override, document.baseURI).href;
     const sample = sampleFor(exp === 'photo' ? 'photo-' + theme : exp);
     return new URL(exp === 'podcast' ? sample.video : `${sample.path}.jpg`, document.baseURI).href;
   },
-  async response(path, signal) {
+  async response(path, signal, { optional = false } = {}) {
     const response = await fetch(path, { cache: 'no-cache', signal });
+    if (optional && response.status === 404) return null;
     if (!response.ok) throw new Error('Kayıtlı örnek yüklenemedi (HTTP ' + response.status + '): ' + path);
     return response;
   },
-  async image(id, signal) {
-    const blob = await (await this.response(`${sampleFor(id).path}.jpg`, signal)).blob();
+  async image(id, signal, options) {
+    return this.imageFile(`${sampleFor(id).path}.jpg`, signal, options);
+  },
+  async imageFile(path, signal, options) {
+    const response = await this.response(path, signal, options);
+    if (!response) return null;
+    const blob = await response.blob();
     signal?.throwIfAborted();
     if (!blob.type.startsWith('image/')) throw new Error('Kayıtlı örnek dosyası bir görsel değil.');
     return new Promise((resolve, reject) => {
@@ -2566,8 +2580,9 @@ const SavedSamples = {
   },
 };
 
-function photoDisplayProduct() {
-  return byId(PRODUCTS, API.live ? STATE.photo.productId : sampleFor('photo-' + STATE.photo.themeId).productId);
+function photoDisplayProduct(demoOverrideProductId) {
+  const { productId, themeId } = STATE.photo;
+  return byId(PRODUCTS, API.live ? productId : demoOverrideProductId ?? sampleFor('photo-' + themeId).productId);
 }
 
 /* ---------- Dışa açık API ---------- */
@@ -2600,10 +2615,20 @@ const API = {
         if (theme.id === 'space') refs.push(spaceSuitLogoReference());
         opts.signal?.throwIfAborted();
         const ai = await MAI.edit(prompt, refs, opts.signal, { retryThrottled: true, preparePhoto: true, onConnectionReady: opts.onConnectionReady });
-        return composePhoto(ai);
+        return { image: await composePhoto(ai) };
       }
       if (!opts.fast) await API.wait(8200);
-      return SavedSamples.image('photo-' + theme.id);
+      const override = SavedSamples.photoOverridePath(product?.id, theme.id);
+      if (override) {
+        const image = await SavedSamples.imageFile(override, opts.signal, { optional: true });
+        if (image) {
+          try { await loadImage(image); }
+          catch (error) { throw new Error('Demo görseli açılamadı: ' + override, { cause: error }); }
+          opts.signal?.throwIfAborted();
+          return { image, demoOverrideProductId: product.id };
+        }
+      }
+      return { image: await SavedSamples.image('photo-' + theme.id, opts.signal) };
     },
   },
   lab: {
@@ -2654,21 +2679,21 @@ const API = {
     },
   },
   share: {
+    videoStatus() {
+      return PhotoSharing.blobStatus() ||
+        (CONFIG.ai.shareUploadUrl ? { available: true } : { available: false, code: 'share_blob_required' });
+    },
     async publish(exp, image, meta = {}) {
-      if (API.live && exp !== 'podcast') {
-        if (!meta.uploadConsent) throw new Error('Azure paylaşımı için yüklemeyi onayla.');
-        return PhotoSharing.publish(image);
-      }
-      if (API.live && CONFIG.ai.shareUploadUrl) {
-        const r = await Backend.post(CONFIG.ai.shareUploadUrl, { image, meta: { exp, ...meta } });
-        let url;
-        try { url = new URL(r?.url); }
-        catch { throw new Error('Paylaşım sunucusu geçerli bir görsel bağlantısı döndürmedi.'); }
-        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Paylaşım bağlantısı HTTP veya HTTPS olmalı.');
-        return { id: uid(), url: url.href };
-      }
-      if (API.live) throw new Error('Video paylaşımı için bir paylaşım sunucusu gerekir.');
-      return { url: SavedSamples.download(exp, meta.theme), demo: true };
+      if (!API.live) return { url: SavedSamples.download(exp, meta.theme, meta.demoOverrideProductId), demo: true };
+      if (meta.uploadConsent !== true) throw new Error('Paylaşım için yüklemeyi onayla.');
+      if (exp !== 'podcast') return PhotoSharing.publish(image);
+      if (PhotoSharing.blobStatus() || !CONFIG.ai.shareUploadUrl) return PhotoSharing.publishVideo(meta.podcast?.video);
+      const r = await Backend.post(CONFIG.ai.shareUploadUrl, { image, meta: { exp, ...meta } });
+      let url;
+      try { url = new URL(r?.url); }
+      catch { throw new Error('Paylaşım sunucusu geçerli bir video bağlantısı döndürmedi.'); }
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Paylaşım bağlantısı HTTP veya HTTPS olmalı.');
+      return { id: uid(), url: url.href };
     },
   },
 };
@@ -2925,7 +2950,7 @@ const Idle = {
   reset() { this.last = Date.now(); },
   check() {
     const cur = App.cur;
-    if (!cur || cur.id === 'home' || cur.def.noIdle || this.modal || document.body.classList.contains('is-mobile') || Settings.open || Samples.open || $('#connection-dialog').open) return;
+    if (!cur || cur.id === 'home' || cur.def.noIdle || cur.ctx?.publishing || this.modal || document.body.classList.contains('is-mobile') || Settings.open || Samples.open || $('#connection-dialog').open) return;
     if (Date.now() - this.last > CONFIG.idle.warnAfterSec * 1000) this.warn();
   },
   warn() {
@@ -3162,9 +3187,9 @@ function runGenView(el, ctx, { stages, estimateMs, task, tipsCount, onRetry, get
 }
 
 /* Sonuç ekranı */
-function resultViewHTML({ img, downloadUrl = img, alt, hideImage = false, title = '', text = '', extra = '', regenLabel = 'Yeniden üret', revision = false, step = 4, showShare = true, compactShare = false, demoNote = 'Demo Modu: kayıtlı örnek gösterilir; seçimler ve yeniden üretme bu görseli değiştirmez.' }) {
-  const photoUpload = API.live && !hideImage;
-  const qrHelp = API.live && (!hideImage || !CONFIG.ai.shareUploadUrl) ? 'Sonucunu bu cihazdan indirebilirsin.'
+function resultViewHTML({ img, downloadUrl = img, alt, hideImage = false, title = '', text = '', extra = '', regenLabel = 'Yeniden üret', revision = false, step = 4, showShare = true, demoNote = 'Demo Modu: kayıtlı örnek gösterilir; seçimler ve yeniden üretme bu görseli değiştirmez.' }) {
+  const shareStatusId = showShare && API.live ? nextUid('share-status-') : '';
+  const qrHelp = API.live ? 'Sonucunu bu cihazdan indirebilirsin.'
     : `Telefonunun kamerasını QR koda tut; ${hideImage ? 'videon' : 'görselin'} açılsın, indir ya da paylaş.`;
   return `<div class="res-layout">
     ${hideImage ? '' : `<div class="res-frame"><img class="res-img" src="${img}" alt="${esc(alt)}"></div>`}
@@ -3172,15 +3197,13 @@ function resultViewHTML({ img, downloadUrl = img, alt, hideImage = false, title 
       <div class="eyebrow acc rise" style="--i:1">Adım ${step} · Sonuç</div>
       ${extra || `<h2 class="rise" style="--i:2">${title}</h2><p class="lead rise" style="--i:3">${text}</p>`}
       ${API.live ? '' : `<p class="fine demo-sample-note">${esc(demoNote)}</p>`}
-      ${showShare ? `<div class="qr-card${compactShare ? ' qr-card-compact' : ''} rise" style="--i:4">
-        <div class="qr-box"${compactShare ? ' hidden' : ''}>${compactShare ? '' : '<div class="spinner"></div>'}</div>
+      ${showShare ? `<div class="qr-card rise" style="--i:4">
+        <div class="qr-box" hidden></div>
         <div class="qr-copy">
           <b>${icon('phone')} Telefonuna al</b><span>${qrHelp}</span>
-          <small class="qr-url" role="status"${compactShare ? ' id="invention-share-status"' : ''}>${compactShare ? 'Paylaşım kontrol ediliyor…' : 'Bağlantı hazırlanıyor…'}</small>
-          <a class="qr-link${compactShare ? ' btn btn-glass' : ''}" target="_blank" rel="noopener noreferrer" hidden>Bağlantıyı aç</a>
-          ${photoUpload ? compactShare
-            ? '<button type="button" class="btn btn-glass" data-share-action data-connection-settings aria-describedby="invention-share-status">Paylaşım ayarlarını aç</button>'
-            : '<button type="button" class="btn btn-glass" data-act="publish" hidden>Yükle ve QR oluştur</button>' : ''}
+          <small class="qr-url" role="status"${shareStatusId ? ` id="${shareStatusId}"` : ''}>Paylaşım kontrol ediliyor…</small>
+          <a class="qr-link btn btn-glass" target="_blank" rel="noopener noreferrer" hidden>Bağlantıyı aç</a>
+          ${shareStatusId ? `<button type="button" class="btn btn-glass" data-share-action data-connection-settings aria-describedby="${shareStatusId}">Paylaşım ayarlarını aç</button>` : ''}
         </div>
       </div>` : ''}
       <div class="btn-row rise" style="--i:5">
@@ -3190,65 +3213,65 @@ function resultViewHTML({ img, downloadUrl = img, alt, hideImage = false, title 
         <button class="btn btn-lg btn-glass" data-act="restart">${icon('restart')} Baştan başla</button>
       </div>
       ${revision && !API.live ? '<p class="fine">Revizyon için Demo Modunu kapatman gerekir.</p>' : ''}
-      ${showShare && !compactShare ? `<p class="fine rise" style="--i:6">${icon('shield')} ${esc(CONFIG.share.retentionText)}</p>` : ''}
     </div>
   </div>`;
 }
 function mountResult(el, ctx, { exp, img, meta = {}, onRegen, colors, showShare = true }) {
   Sound.success();
   ctx.timeout(() => Confetti.burst(colors, { x: 0.32, y: 0.42 }), 380);
-  const photoUpload = API.live && exp !== 'podcast';
+  const liveUpload = API.live, video = exp === 'podcast';
+  const shareStatus = () => video ? API.share.videoStatus() : PhotoSharing.status();
   STATE.lastShare = null;
-  const shareAction = $('[data-share-action]', el);
-  const button = shareAction || $('[data-act="publish"]', el);
+  const button = $('[data-share-action]', el);
   const qrBox = $('.qr-box', el), statusText = $('.qr-url', el), link = $('.qr-link', el);
   let publishing = false;
   const showShareAction = (status) => {
-    if (shareAction) {
-      shareAction.toggleAttribute('data-connection-settings', !status.available);
-      if (status.available) shareAction.dataset.act = 'publish';
-      else delete shareAction.dataset.act;
-    } else button.hidden = !status.available;
+    button.toggleAttribute('data-connection-settings', !status.available);
+    if (status.available) button.dataset.act = 'publish';
+    else delete button.dataset.act;
     button.textContent = status.available
-      ? status.publicBlob ? 'Yükle ve QR oluştur' : 'Yükle ve süreli bağlantı oluştur'
+      ? video ? 'Videoyu yükle ve QR oluştur' : status.publicBlob ? 'Yükle ve QR oluştur' : 'Yükle ve süreli bağlantı oluştur'
       : 'Paylaşım ayarlarını aç';
   };
   const publish = async () => {
     if (publishing) return;
     publishing = true;
-    ctx.publishing = photoUpload;
-    const hadFocus = shareAction && document.activeElement === shareAction;
+    ctx.publishing = liveUpload;
+    const hadFocus = button && document.activeElement === button;
     if (button) button.disabled = true;
-    statusText.textContent = 'Bağlantı hazırlanıyor…';
+    statusText.textContent = liveUpload && video ? 'Video yükleniyor…' : 'Bağlantı hazırlanıyor…';
     try {
-      const sh = await API.share.publish(exp, img, { ...meta, uploadConsent: photoUpload });
+      const sh = await API.share.publish(exp, img, { ...meta, uploadConsent: liveUpload });
       if (!ctx.alive) return;
       STATE.lastShare = { exp, img, url: sh.url, meta, demo: !!sh.demo };
-      qrBox.innerHTML = sh.localOnly ? icon('info') : shareQrHTML(sh.url);
+      qrBox.innerHTML = sh.localOnly ? '' : shareQrHTML(sh.url);
+      qrBox.hidden = Boolean(sh.localOnly);
       statusText.textContent = sh.expires
         ? `${sh.localOnly ? 'Bağlantı yalnızca bu cihazda açılır' : 'Görsel bağlantısı hazır'} · Bitiş: ${new Date(sh.expires).toLocaleString('tr-TR')}`
-        : sh.demo ? 'Kayıtlı demo dosyası' : sh.publicBlob ? 'Fotoğraf bağlantın hazır.' : 'Paylaşım bağlantısı hazır.';
-      if (shareAction) {
-        qrBox.hidden = sh.localOnly;
-        link.textContent = sh.localOnly ? 'Bu cihazda aç' : 'Bağlantıyı aç';
-      }
+        : sh.demo ? 'Kayıtlı demo dosyası'
+        : sh.publicBlob ? `${video ? 'Video' : 'Fotoğraf'} bağlantın hazır.` : 'Paylaşım bağlantısı hazır.';
+      link.textContent = sh.localOnly ? 'Bu cihazda aç' : 'Bağlantıyı aç';
       link.href = sh.url;
       link.hidden = false;
       if (button) button.hidden = true;
       if (hadFocus && [button, document.body].includes(document.activeElement)) link.focus({ preventScroll: true });
     } catch (error) {
       if (!ctx.alive) return;
-      qrBox.innerHTML = icon('info');
-      statusText.textContent = photoUpload ? error.message : 'Paylaşım bağlantısı hazırlanamadı.';
-      if (shareAction) {
-        const status = await PhotoSharing.status();
+      qrBox.hidden = true;
+      statusText.textContent = liveUpload ? error.message : 'Paylaşım bağlantısı hazırlanamadı.';
+      if (button) {
+        const status = await shareStatus();
         if (!ctx.alive) return;
         showShareAction(status);
         if (status.available) button.textContent = 'Yüklemeyi yeniden dene';
-      } else if (button) button.textContent = 'Yüklemeyi yeniden dene';
-      if (button) button.disabled = false;
+        button.disabled = false;
+      }
       if (hadFocus && document.activeElement === document.body) button.focus({ preventScroll: true });
-    } finally { publishing = false; ctx.publishing = false; }
+    } finally {
+      publishing = false;
+      ctx.publishing = false;
+      if (liveUpload && ctx.alive) Idle.reset();
+    }
   };
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]'); if (!b || !ctx.alive) return;
@@ -3257,28 +3280,26 @@ function mountResult(el, ctx, { exp, img, meta = {}, onRegen, colors, showShare 
     if (b.dataset.act === 'publish' && !b.hidden && !b.disabled) publish();
   });
   if (!showShare) return;
-  if (photoUpload) {
-    if (!shareAction) qrBox.innerHTML = icon('shield');
+  if (liveUpload) {
     let statusRequest = 0;
     const refreshShare = async () => {
       if (publishing || STATE.lastShare) return;
       const request = ++statusRequest;
-      const status = await PhotoSharing.status();
+      const status = await shareStatus();
       if (!ctx.alive || request !== statusRequest || publishing || STATE.lastShare) return;
       showShareAction(status);
       $('.qr-copy > span', el).textContent = status.available
-        ? status.publicBlob ? PhotoSharing.publicNotice : 'Yalnızca üretilen görsel paylaşılır. Bağlantıyı bilenler süre dolana kadar bu görseli açabilir.'
+        ? video ? status.publicBlob ? PhotoSharing.publicVideoNotice : 'Video, yapılandırılan paylaşım sunucusu üzerinden paylaşılır.'
+          : status.publicBlob ? PhotoSharing.publicNotice : 'Yalnızca üretilen görsel paylaşılır. Bağlantıyı bilenler süre dolana kadar bu görseli açabilir.'
         : 'Sonucunu bu cihazdan indirebilirsin.';
       statusText.textContent = status.available
-        ? status.localOnly ? 'Bu bağlantı yalnızca kiosk cihazında açılabilir.' : 'Henüz Azure’a yüklenmedi.'
+        ? status.localOnly ? 'Bu bağlantı yalnızca kiosk cihazında açılabilir.'
+          : video && !status.publicBlob ? 'Henüz paylaşılmadı.' : 'Henüz Azure’a yüklenmedi.'
         : PhotoSharing.message(status.code);
     };
     document.addEventListener('kiosk-photo-sharing-changed', refreshShare);
     ctx.cleanup(() => document.removeEventListener('kiosk-photo-sharing-changed', refreshShare));
     refreshShare();
-  } else if (API.live && !CONFIG.ai.shareUploadUrl) {
-    qrBox.innerHTML = icon('info');
-    statusText.textContent = 'Video paylaşımı için bir paylaşım sunucusu gerekir.';
   } else publish();
 }
 
@@ -3323,14 +3344,6 @@ function expCardHTML(e, i) {
 SCREENS.home = {
   title: 'Ana ekran',
   render() {
-    if (Settings.pendingLive) return `<div class="home">
-      <header class="home-top">${brandLockup('lg')}<div class="home-mode-actions"></div></header>
-      <div class="home-hero">
-        <h1 class="hero-title">Canlı mod kilitli</h1>
-        <p class="hero-lead">Canlı moda dönmek için ayar parolanı gir.</p>
-        <button type="button" class="btn btn-primary" data-connection-settings>Canlı modu aç</button>
-      </div>
-    </div>`;
     return `<div class="home">
       <header class="home-top rise" style="--i:0">${brandLockup('lg')}<div class="home-mode-actions"><button type="button" class="live-chip" data-connection-settings aria-label="Bağlantı ayarlarını aç" data-mode="${CONFIG.ai.mode}"${API.live ? ' hidden' : ''}><span class="dot"></span><span data-mode-label>${modeLabel()}</span></button></div></header>
       <div class="home-hero">
@@ -3502,13 +3515,13 @@ function createCameraScreen(exp = 'photo') {
     const effect = factory ? picks.power.name : theater ? state().era.name : selectedPhotoTheme().name;
     const approvalLabel = factory ? API.live ? 'İcadımı oluştur' : 'Demo icadımı göster'
       : theater ? 'Selfieni kullan' : API.live ? 'Tasarımı başlat' : 'Örnek sonucu göster';
-    const consent = !API.live ? factory ? 'Demo kamera açmaz ve kişisel fotoğraf kullanmaz.' : 'Demo Modu kayıtlı örnek fotoğrafı kullanır; kameraya erişilmez.'
+    const consent = !API.live ? factory ? 'Demo kamera açmaz ve yeni kişisel portre üretmez.' : 'Demo Modu kayıtlı örnek fotoğrafı kullanır; kameraya erişilmez.'
       : theater ? 'Devam ederek selfienin anındaki halini üretmek için Microsoft Foundry’de işlenmesini kabul edersin.'
       : factory ? 'Fotoğraf bu cihazda önizlenir. Yalnızca İcadımı oluştur düğmesine bastığında Microsoft Foundry’ye gönderilir. QR paylaşımı ayrı onay ister.'
       : 'Fotoğrafın, Tasarımı başlat düğmesine basana kadar gönderilmez. Onayladığında yalnızca tasarım için Microsoft Foundry’de işlenir.';
     return `<div class="cam-layout">
       <div class="cam-frame rise">
-        ${factory && !API.live ? `<div class="cam-state invention-demo-guide">${icon('camera')}<h3>Demo Modu</h3><p>Kamera açılmaz. Sonuçta temsili bir sahne göreceksin.</p></div>` : ''}
+        ${factory && !API.live ? `<div class="cam-state invention-demo-guide">${icon('camera')}<h3>Demo Modu</h3><p>Kamera açılmaz. Sonuçta bir demo örneği göreceksin.</p></div>` : ''}
         <video playsinline muted autoplay></video>
         <img class="cam-shot" alt="${API.live ? 'Çektiğin fotoğraf' : 'Kayıtlı örnek fotoğraf'}">
         <div class="cam-guide">${cameraGuideSVG()}</div>
@@ -3516,7 +3529,7 @@ function createCameraScreen(exp = 'photo') {
         <span class="chip cam-hint">${icon('user')} ${theater ? 'Yüzün tek başına ve net görünsün' : 'Belden yukarın kadrajda olsun'}</span>
         <div class="cam-count" aria-live="assertive"></div>
         <div class="cam-flash"></div>
-        <div class="cam-state loading"><div class="spinner"></div><p>Kamera açılıyor…</p></div>
+        <div class="cam-state loading"><div class="spinner"></div><p>${API.live ? 'Kamera açılıyor…' : 'Örnek fotoğraf yükleniyor…'}</p></div>
         <div class="cam-state error">${icon('camera')}<h3>Kameraya ulaşılamadı</h3><p>Kamera izni verilmemiş ya da cihaz bağlı değil. ${factory ? 'Kamerayı kontrol edip tekrar dene.' : 'Tekrar deneyebilir ya da örnek bir fotoğrafla devam edebilirsin.'}</p></div>
       </div>
       <div class="cam-side">
@@ -3547,6 +3560,10 @@ function createCameraScreen(exp = 'photo') {
   },
   mount(el, ctx) {
     const selfie = state();
+    const demoPose = exp === 'photo' && !API.live;
+    const referenceRequest = demoPose && SavedSamples.isCocoStarPhotoDemo(selfie.productId, selfie.themeId)
+      ? new AbortController() : null;
+    if (referenceRequest) ctx.cleanup(() => referenceRequest.abort());
     el.classList.add('cam-scr');
     if (factory) el.classList.toggle('invention-camera-demo', !API.live);
     const video = $('video', el), shot = $('.cam-shot', el), cnt = $('.cam-count', el), flash = $('.cam-flash', el);
@@ -3556,6 +3573,19 @@ function createCameraScreen(exp = 'photo') {
       selfie.estimatedAge = null; selfie.currentAge = null; selfie.age = null;
       shot.src = data;
       set('review');
+    };
+    const showDemoReference = async () => {
+      set('loading');
+      let image;
+      try {
+        image = await SavedSamples.imageFile('samples/reference-cocostar.jpg', referenceRequest.signal, { optional: true });
+        if (image) await loadImage(image);
+      } catch (error) {
+        if (!ctx.alive) return;
+        console.warn('Coco Star Demo referansı açılamadı. Varsayılan fotoğraf gösteriliyor.', error);
+        image = null;
+      }
+      if (ctx.alive) showPhoto(image || demoPortrait());
     };
     const continueWithPhoto = () => {
       selfie.variation = 0;
@@ -3571,6 +3601,7 @@ function createCameraScreen(exp = 'photo') {
     const start = () => {
       if (!API.live) {
         if (factory) { set('review'); return; }
+        if (referenceRequest) return showDemoReference();
         selfie.photo = demoPortrait(); shot.src = selfie.photo; set('review');
         return;
       }
@@ -3587,7 +3618,8 @@ function createCameraScreen(exp = 'photo') {
       }).catch(error => { if (ctx.alive && error.name !== 'AbortError') fail(error); });
     };
     ctx.cleanup(() => Camera.stop());
-    if (selfie.photo) { shot.src = selfie.photo; set('review'); }
+    if (demoPose) start();
+    else if (selfie.photo) { shot.src = selfie.photo; set('review'); }
     else if (selfie._camErr) { selfie._camErr = false; set('error'); }
     else start();
     let busy = false;
@@ -3653,10 +3685,15 @@ SCREENS['photo.gen'] = {
       stages: photoStages(p, t), estimateMs: API.live ? 20000 : 9500, tipsCount: ctx.tips.length, onRetry: () => App.go('photo.gen'),
       finishDelayMs: 0,
       isPreparing: connecting ? () => connecting : undefined,
-      task: () => API.photo.generate({ photo: s.photo, product: p, theme: t, variation: s.variation || 0 }, {
+      task: () => API.photo.generate({ photo: s.photo, product: byId(PRODUCTS, s.productId), theme: t, variation: s.variation || 0 }, {
         signal: controller.signal, onConnectionReady: () => { connecting = false; },
       }),
-    }).then((img) => { if (!ctx.alive) return; s.result = img; App.go('photo.result'); }).catch(() => {});
+    }).then(({ image, demoOverrideProductId }) => {
+      if (!ctx.alive) return;
+      s.result = image;
+      s.demoOverrideProductId = demoOverrideProductId;
+      App.go('photo.result');
+    }).catch(() => {});
   },
 };
 
@@ -3664,19 +3701,20 @@ SCREENS['photo.result'] = {
   exp: 'photo', step: 4, title: 'Sonuç',
   guard: () => (STATE.photo.result ? null : 'photo.quiz'),
   render() {
-    const s = STATE.photo, p = photoDisplayProduct(), t = selectedPhotoTheme();
+    const s = STATE.photo, p = photoDisplayProduct(s.demoOverrideProductId), t = selectedPhotoTheme();
     return resultViewHTML({
       img: s.result, alt: `${t.name} temasında, ${p.name} ile yapay zekâ anı fotoğrafı`,
-      downloadUrl: API.live ? s.result : SavedSamples.download('photo', t.id),
+      downloadUrl: API.live ? s.result : SavedSamples.download('photo', t.id, s.demoOverrideProductId),
+      demoNote: s.demoOverrideProductId ? 'Demo Modu: Bu ürün ve tema için kayıtlı örnek gösterilir; yeni görsel üretilmez.' : undefined,
       title: 'Tatlı anın hazır!',
       text: API.live ? `${esc(t.name)} sahnesinde, ${esc(CONFIG.event.productBrand + ' ' + p.name)} ile sen. Beğenmezsen yeniden üret; beğendiysen hemen telefonuna al.`
         : `${esc(t.name)} temasının ${esc(CONFIG.event.productBrand + ' ' + p.name)} ile daha önce oluşturulmuş örneği.`,
     });
   },
   mount(el, ctx) {
-    const s = STATE.photo, p = photoDisplayProduct(), t = selectedPhotoTheme();
+    const s = STATE.photo, p = photoDisplayProduct(s.demoOverrideProductId), t = selectedPhotoTheme();
     mountResult(el, ctx, {
-      exp: 'photo', img: s.result, meta: { product: p.id, theme: t.id },
+      exp: 'photo', img: s.result, meta: { product: p.id, theme: t.id, demoOverrideProductId: s.demoOverrideProductId },
       colors: [p.colors[0], p.colors[2], '#ffd166', '#ffffff', '#ff4d6d'],
       onRegen: () => { s.variation = (s.variation || 0) + 1; App.go('photo.gen'); },
     });
@@ -4175,8 +4213,9 @@ const Samples = {
 
 function modeLabel() { return API.live ? '' : 'Demo Modu'; }
 
+const SHARED_SETTINGS_BUILD = '20261201-12';
 const Settings = {
-  el: null, fab: null, openConnection: null, pendingLive: false,
+  el: null, fab: null, openConnection: null,
   get open() { return !!this.el?.open || !!this.shared?.open; },
   get busy() { return !!App.cur?.def.noIdle && !App.cur.ctx?.operationFailed; },
   init() {
@@ -4211,28 +4250,31 @@ const Settings = {
     window.addEventListener('message', event => {
       const frame = this.shared?.querySelector('iframe');
       if (event.origin !== location.origin || event.source !== frame?.contentWindow) return;
-      const { type, launch } = event.data || {};
-      if (type === 'kiosk-settings-interface' && OperatorVault.unlocked && event.data.interface === 'copilot' && FoundrySettings.loadInterface() === 'copilot') {
-        this.openCopilot();
+      const { type, mode } = event.data || {};
+      if (type === 'kiosk-settings-ready') {
+        if (event.data.build !== SHARED_SETTINGS_BUILD || !this.shared.open) return;
+        clearTimeout(this.sharedReadyTimer);
+        this.shared.querySelector('.settings-frame-loading')?.remove();
+        frame.hidden = false;
+        frame.contentDocument?.querySelector('dialog[open] [autofocus]')?.focus({ preventScroll: true });
         return;
       }
-      if (type === 'kiosk-photo-sharing-changed' && OperatorVault.unlocked) {
-        document.dispatchEvent(new Event(type));
+      if (!this.shared.open || frame.hidden) return;
+      if (type === 'kiosk-settings-interface' && event.data.interface === 'copilot' && FoundrySettings.loadInterface() === 'copilot') {
+        this.openCopilot({ openSettings: true });
         return;
       }
-      if (type !== 'kiosk-settings-close' && type !== 'kiosk-settings-unlocked') return;
-      if ((launch || type === 'kiosk-settings-unlocked') && OperatorVault.unlocked) {
+      if (type === 'kiosk-settings-launch' && ['mock', 'live'].includes(mode)) {
         try {
-          const wasLive = API.live;
-          FoundrySettings.restoreMode();
-          if (launch || API.live !== wasLive) {
-            if (Settings.pendingLive && (API.live || FoundrySettings.loadMode() === 'mock')) {
-              Settings.pendingLive = false;
-              this.sharedOpener = this.fab;
-            }
-            App.home();
-          }
-        } catch { Toast.show('Kayıtlı bağlantı uygulanamadı. Ayarlar’dan bağlantını kontrol et.'); }
+          if (mode === 'live' && !OperatorVault.read()?.key) throw new Error('Canlı bağlantı oturumda bulunamadı.');
+          const changed = FoundrySettings.restoreMode(mode);
+          if (API.live !== (mode === 'live')) throw new Error('İstenen bağlantı modu uygulanamadı.');
+          if (API.live && !changed) document.dispatchEvent(new Event('kiosk-photo-sharing-changed'));
+          else App.home();
+          this.closeShared();
+        } catch {
+          event.source.postMessage({ type: 'kiosk-settings-launch-failed' }, location.origin);
+        }
       }
       if (type === 'kiosk-settings-close') this.closeShared();
     });
@@ -4253,12 +4295,12 @@ const Settings = {
     document.addEventListener('fullscreenchange', () => this.refresh());
     this.refresh();
   },
-  openCopilot() {
+  openCopilot(options) {
     if (this.busy || App.cur?.ctx.publishing) return Toast.show('Arayüzü değiştirmeden önce işlemi tamamla veya durdur.');
-    try { KioskSession.show('chat'); }
+    try { KioskSession.show('chat', options); }
     catch (error) { Toast.show(error.message); }
   },
-  openShared(tab = 'general', opener = this.fab) {
+  openShared(tab = 'general', opener = this.fab, continuing = false) {
     if (this.busy) return Toast.show('Devam eden işlemi tamamla veya durdur; ardından ayarları aç.');
     if (location.protocol === 'file:') return Toast.show('Ayarları açmak için kiosku localhost veya HTTPS üzerinden çalıştır.');
     if (!this.shared) {
@@ -4274,15 +4316,26 @@ const Settings = {
     if (this.shared.open) return;
     const frame = document.createElement('iframe');
     frame.title = 'Ortak kiosk ayarları';
-    const resume = this.pendingLive ? '&resume=live' : '';
-    frame.src = `copilot/?ui=chat&settings=embedded&tab=${tab === 'connections' ? 'connections' : 'general'}${resume}`;
-    this.shared.replaceChildren(frame);
+    if (continuing) frame.dataset.continueSettings = 'true';
+    frame.hidden = true;
+    frame.src = `copilot/index.html?ui=chat&settings=embedded&tab=${tab === 'connections' ? 'connections' : 'general'}&scoutTheme=dark&settingsBuild=${SHARED_SETTINGS_BUILD}`;
+    const loading = document.createElement('p');
+    loading.className = 'settings-frame-loading';
+    loading.setAttribute('role', 'status');
+    loading.textContent = 'Ayarlar yükleniyor…';
+    this.shared.replaceChildren(loading, frame);
     this.sharedOpener = opener;
+    this.sharedReadyTimer = setTimeout(() => {
+      if (!this.shared.open || this.shared.querySelector('iframe') !== frame || !frame.hidden) return;
+      this.closeShared();
+      Toast.show('Ayarlar sürümü doğrulanamadı. Sayfayı yenileyip Ayarlar’ı tekrar aç.');
+    }, 8000);
     this.shared.showModal();
     opener?.setAttribute('aria-expanded', 'true');
   },
   closeShared() {
     if (!this.shared?.open) return;
+    clearTimeout(this.sharedReadyTimer);
     this.shared.close();
     this.shared.replaceChildren();
     const opener = this.sharedOpener;
@@ -4349,6 +4402,7 @@ function perfGuard() {
 }
 const PhotoSharing = {
   publicNotice: 'Telefondan ulaşmak mı istiyorsun? İşte bağlantın!',
+  publicVideoNotice: 'Yalnızca üretilen video yüklenir. Bağlantıyı bilen herkes videoyu izleyebilir.',
   get localSupported() { return location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname); },
   blobStatus() {
     const value = OperatorVault.read()?.blobSas;
@@ -4377,14 +4431,8 @@ const PhotoSharing = {
     }
     return { url: text, container: match[1], query: match[2] };
   },
-  parseSettings({ sas = '', removeSas = false }) {
-    const saved = OperatorVault.read();
-    if (!saved) throw new Error('Ayarlar kilitli.');
-    return { blobSas: sas.trim() ? this.containerSas(sas).url : removeSas ? '' : saved.blobSas || '' };
-  },
-  async saveSettings(options) {
-    const sharing = this.parseSettings(options);
-    await OperatorVault.save({ ...OperatorVault.read(), ...sharing });
+  parseSettings(sas = '') {
+    return { blobSas: sas.trim() ? this.containerSas(sas).url : '' };
   },
   message(code) {
     const messages = {
@@ -4419,7 +4467,9 @@ const PhotoSharing = {
       return { available: status.available === true, localOnly: status.localOnly === true, code: status.code };
     } catch { return { available: false }; }
   },
-  async putPhotoBlob(url, blob) {
+  async putBlob(url, blob) {
+    const video = blob.type.startsWith('video/');
+    const media = video ? 'video' : 'fotoğraf';
     let uploaded;
     try {
       uploaded = await fetch(url, {
@@ -4428,26 +4478,38 @@ const PhotoSharing = {
           'Content-Type': blob.type, 'If-None-Match': '*', 'x-ms-blob-type': 'BlockBlob',
           'x-ms-blob-cache-control': 'private, no-store', 'x-ms-version': '2023-11-03',
         },
-        body: blob, signal: AbortSignal.timeout(30000),
+        body: blob, signal: AbortSignal.timeout(video ? 120_000 : 30_000),
         cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
       });
-    } catch { throw new Error('Azure Blob yüklemesi doğrulanamadı. Storage Blob CORS ve ağ erişimini kontrol et.'); }
+    } catch (error) {
+      if (video && error?.name === 'TimeoutError') throw new Error('Video yüklemesi zaman aşımına uğradı. Bağlantını kontrol et veya videoyu bu cihazdan indir.');
+      throw new Error('Azure Blob yüklemesi doğrulanamadı. Storage Blob CORS ve ağ erişimini kontrol et.');
+    }
     if (uploaded.status === 401 || uploaded.status === 403) {
       const code = uploaded.headers.get('x-ms-error-code');
       throw new Error(code === 'AuthenticationFailed' ? 'Azure SAS imzasını veya geçerlilik süresini kabul etmedi.'
         : 'Azure yükleme izni vermedi. SAS’ın Create yetkisini ve Storage ağ erişimini kontrol et.');
     }
     if (uploaded.status === 409 || uploaded.status === 412) {
-      throw new Error('Azure dosyayı oluşturmadı; bu ad zaten kullanılıyor olabilir. Mevcut fotoğraf paylaşılmadı.');
+      throw new Error(`Azure dosyayı oluşturmadı; bu ad zaten kullanılıyor olabilir. Mevcut ${media} paylaşılmadı.`);
     }
-    if (uploaded.status !== 201) throw new Error('Azure Blob fotoğraf yüklemesini onaylamadı. Container’ı ve SAS’ı kontrol et.');
+    if (video && uploaded.status === 413) throw new Error('Video, Azure Blob yükleme sınırını aşıyor. Videoyu bu cihazdan indirebilirsin.');
+    if (uploaded.status !== 201) throw new Error(`Azure Blob ${media} yüklemesini onaylamadı. Container’ı ve SAS’ı kontrol et.`);
   },
   async publishPublicBlob(blob, value) {
     const sas = this.containerSas(value);
-    const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[blob.type];
+    const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' }[blob.type];
     const url = `${sas.container}/${crypto.randomUUID()}.${extension}`;
-    await this.putPhotoBlob(url + sas.query, blob);
+    await this.putBlob(url + sas.query, blob);
     return { url, localOnly: false, publicBlob: true };
+  },
+  async publishVideo(video) {
+    const blobSas = OperatorVault.read()?.blobSas;
+    if (!blobSas) throw new Error(this.message('share_blob_required'));
+    if (!(video instanceof Blob) || !video.size || !['video/mp4', 'video/webm'].includes(video.type)) {
+      throw new Error('Paylaşım için geçerli bir MP4 veya WebM video gerekli.');
+    }
+    return this.publishPublicBlob(video, blobSas);
   },
   async publish(image) {
     const blobSas = OperatorVault.read()?.blobSas;
@@ -4477,11 +4539,9 @@ const PhotoSharing = {
     let url;
     try { url = new URL(result.url, location.origin); }
     catch { throw new Error('Paylaşım sunucusu geçerli bir görsel bağlantısı döndürmedi.'); }
-    const directLink = !url.hash && /^\/s\/[A-Za-z0-9_-]{32}$/.test(url.pathname);
-    const sharePage = !localOnly && /\/(?:foto\/|share\.html)$/.test(url.pathname) && /^#[A-Za-z0-9_-]{32}$/.test(url.hash);
     if ((localOnly ? url.origin !== location.origin : url.protocol !== 'https:') ||
-        url.username || url.password || url.href !== `${url.origin}${url.pathname}${url.hash}` ||
-        (!directLink && !sharePage)) throw new Error('Paylaşım sunucusu geçerli bir görsel bağlantısı döndürmedi.');
+        url.username || url.password || url.href !== `${url.origin}${url.pathname}` ||
+        !/^\/s\/[A-Za-z0-9_-]{32}$/.test(url.pathname)) throw new Error('Paylaşım sunucusu geçerli bir görsel bağlantısı döndürmedi.');
     return { url: url.href, expires: result.expires, localOnly };
   },
 };
@@ -4523,33 +4583,39 @@ const FoundrySettings = {
   },
   parseConnection({ endpoint = '', key = '', imageModel = '', labModel = '', webIQKey = '', voice = '' }) {
     const match = /^(https:\/\/[a-z0-9][a-z0-9-]*\.services\.ai\.azure\.com)(?:\/mai\/v1(?:\/images\/(?:generations|edits))?)?\/?$/i.exec(endpoint.trim());
-    if (!match || !key.trim() || !imageModel.trim()) throw new Error('Geçerli bir Foundry adresi, API anahtarı ve görsel modeli dağıtım adı gir.');
+    if (!match) throw new Error('Foundry kaynak adresini gir: https://kaynak-adı.services.ai.azure.com. Proje veya Playground bağlantısını kullanma.');
+    if (!key.trim()) throw new Error('Foundry API anahtarını gir.');
+    if (!imageModel.trim()) throw new Error('Image model deployment alanına Foundry’deki MAI görsel düzenleme dağıtımının tam adını gir.');
     return {
       mode: 'live', endpoint: match[1], apiKey: key.trim(), imageDeployment: imageModel.trim(), labDeployment: labModel.trim(),
       webIQApiKey: this.webIQKey(webIQKey), speechVoice: this.voice(voice || CONFIG.ai.speechVoice),
     };
   },
-  restoreMode() {
+  restoreMode(preferred = this.loadMode()) {
     const saved = OperatorVault.read();
-    const preferred = this.loadMode();
-    if (preferred === 'live' && saved?.key) this.apply(this.parseConnection(saved));
-    else if (preferred === 'mock') this.apply({ mode: 'mock', apiKey: '', webIQApiKey: '' });
+    if (preferred === 'live' && saved?.key) return this.apply(this.parseConnection(saved));
+    if (preferred === 'mock') return this.apply({ mode: 'mock', apiKey: '', webIQApiKey: '' });
+    return false;
   },
   loadSaved(form) {
-    this.fill(form, OperatorVault.read());
+    this.fill(form, OperatorVault.read() || OperatorVault.readPreferences());
   },
-  async loadLocal(form) {
-    if (!OperatorVault.unlocked || OperatorVault.read()?.key || location.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(location.hostname)) return;
-    const response = await fetch('/local-config', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+  get canLoadLocal() {
+    return location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname) && !OperatorVault.read()?.key;
+  },
+  async loadLocal(signal) {
+    if (!this.canLoadLocal) return {};
+    const timeout = AbortSignal.timeout(5000);
+    const response = await fetch('/local-config', { cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     if (!response.ok) throw new Error(`Yerel ayarlar HTTP ${response.status}`);
-    this.fill(form, await response.json());
+    return response.json();
   },
-  async save({ endpoint, apiKey, webIQApiKey, imageDeployment, labDeployment, speechVoice }, sharing) {
+  async save({ endpoint, apiKey, webIQApiKey, imageDeployment, labDeployment, speechVoice }, sharing, pin) {
     await OperatorVault.save({
       ...OperatorVault.read(),
       ...sharing,
       endpoint, key: apiKey, webIQKey: this.webIQKey(webIQApiKey), imageModel: imageDeployment, labModel: labDeployment, voice: speechVoice,
-    });
+    }, pin);
   },
   async saveVoice(value) {
     const speechVoice = this.voice(value);
@@ -4557,8 +4623,10 @@ const FoundrySettings = {
     CONFIG.ai.speechVoice = speechVoice;
   },
   apply(settings) {
+    const changed = Object.entries(settings).some(([field, value]) => CONFIG.ai[field] !== value);
     Object.assign(CONFIG.ai, settings);
     if (settings.imageDeployment) CONFIG.ai.modelLabel = settings.imageDeployment;
+    return changed;
   },
   clearSessionSecrets() {
     this.apply({ apiKey: '', webIQApiKey: '' });
@@ -4584,7 +4652,7 @@ function chooseConnection(start) {
       try {
         FoundrySettings.loadSaved(form);
         const voice = form.elements.voice.value;
-        await FoundrySettings.loadLocal(form);
+        FoundrySettings.fill(form, await FoundrySettings.loadLocal());
         form.elements.voice.value = voice;
       } catch (problem) {
         console.error('Bağlantı ayarları okunamadı:', problem);
@@ -4712,14 +4780,12 @@ function boot() {
   });
   try {
     if (OperatorVault.unlocked) FoundrySettings.restoreMode();
-    Settings.pendingLive = FoundrySettings.loadMode() === 'live' && !API.live;
   } catch { Toast.show('Kayıtlı bağlantı modu okunamadı. Ayarlar’ı kontrol et.'); }
   App.go('home');
   Settings.openConnection = () => Settings.openShared();
-  if (Settings.pendingLive) Settings.openShared('connections', $('[data-connection-settings]', App.cur.el));
   const openSettings = new URLSearchParams(location.search).get('settings') === 'open';
   if (openSettings) {
-    if (!Settings.pendingLive) Settings.openShared();
+    Settings.openShared('general', Settings.fab, KioskSession.takeSettingsContinuation());
     const url = new URL(location.href);
     url.searchParams.delete('settings');
     history.replaceState(null, '', url.href);

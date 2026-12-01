@@ -6,16 +6,22 @@
   <title>Copilot · Yıldız Holding ve Microsoft</title>
   <script>
     (() => {
-      const param = new URLSearchParams(window.location.search).get("scoutTheme");
-      const theme =
-        param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const param = new URLSearchParams(location.search).get("scoutTheme");
+      let themeWindow = window;
+      try {
+        if (window.top.location.origin === location.origin) themeWindow = window.top;
+      } catch (error) {
+        if (error.name !== "SecurityError") throw error;
+      }
+      const theme = param === "light" || param === "dark"
+        ? param : themeWindow.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.setAttribute("data-theme", theme);
     })();
   </script>
   <base href="../">
-  <link rel="stylesheet" href="copilot/style.css?v=20261130-5">
+  <link rel="stylesheet" href="copilot/style.css?v=20261201-2">
   <link rel="stylesheet" href="podcast.css?v=20261123-1">
-  <link rel="stylesheet" href="invention.css?v=5">
+  <link rel="stylesheet" href="invention.css?v=6">
 </head>
 <body>
   <div id="shell" class="shell">
@@ -102,22 +108,14 @@
       <div id="workspaceBody"></div>
     </aside>
   </div>
-  <main id="liveResume" class="live-resume" lang="tr" hidden>
-    <h1>Canlı mod kilitli</h1>
-    <p>Canlı moda dönmek için ayar parolanı gir.</p>
-    <button type="button" class="pill primary" data-action="resumeLive">Canlı modu aç</button>
-  </main>
   <dialog id="settingsLock" aria-labelledby="settingsLockTitle">
-    <header><h2 id="settingsLockTitle">Ayarlar kilitli</h2><button type="button" class="icon-btn" data-action="closeSettingsLock" data-icon="close" aria-label="Kapat"></button></header>
+    <header><h2 id="settingsLockTitle">Launch PIN</h2><button type="button" class="icon-btn" data-action="closeSettingsLock" data-icon="close" aria-label="Cancel PIN entry"></button></header>
     <p id="settingsLockHelp" class="muted"></p>
-    <form id="settingsUnlock" method="dialog">
-      <label for="settingsPassword">Ayar parolası</label>
-      <input id="settingsPassword" name="password" type="password" maxlength="128" required autofocus>
-      <label id="settingsConfirmLabel" hidden>Parolayı tekrar yaz
-        <input id="settingsConfirm" name="confirm" type="password" maxlength="128" autocomplete="new-password">
-      </label>
+    <form id="settingsPinForm" method="dialog" autocomplete="off">
+      <label for="settingsPin">4-digit PIN</label>
+      <input id="settingsPin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required autofocus>
       <p id="settingsLockStatus" role="status" aria-live="polite"></p>
-      <button type="submit" class="settings-save" id="settingsUnlockButton">Ayarları aç</button>
+      <button type="submit" id="settingsPinSubmit" class="settings-save">Apply &amp; Launch</button>
     </form>
   </dialog>
   <dialog id="settings" class="settings-dialog" aria-labelledby="settingsTitle">
@@ -139,29 +137,23 @@
         <section id="settingsConnections" role="tabpanel" aria-labelledby="connectionsTab" hidden>
           <div class="connection-scroll">
           <h3>Connections</h3>
-          <p class="settings-help muted">Apply your connection to launch live mode, or explore saved outputs in Demo Mode.</p>
+          
           <form id="connection" method="dialog">
             <fieldset id="connectionFields">
               <label>Foundry endpoint<input name="endpoint" required placeholder="https://resource.services.ai.azure.com"></label>
-              <label>API key<input name="key" type="password" autocomplete="new-password" required></label>
+              <label>Foundry API key<input name="key" type="password" autocomplete="new-password" required></label>
               <label>WebIQ API key (required for live Time Travel)<input name="webIQKey" type="password" autocomplete="new-password" spellcheck="false"></label>
-              <p class="settings-help muted">WebIQ uses api.microsoft.ai and a separate API key.</p>
+              <p class="settings-help muted"></p>
               <label>Image model deployment<input name="imageModel" aria-describedby="imageDeploymentHelp" required spellcheck="false"></label>
-              <p id="imageDeploymentHelp" class="settings-help muted">Copy the deployment name from Foundry's Deployments list for this resource. The deployment must support MAI image edits.</p>
+              <p id="imageDeploymentHelp" class="settings-help muted"></p>
               <label>Text model deployment<input name="labModel" value="gpt-5.4-mini"></label>
               <input name="voice" type="hidden" value="en-US-Harper:MAI-Voice-2-Flash">
-              <p id="connectionStorageNote" class="settings-help muted">Use a trusted device.</p>
+              <label>Azure Blob container SAS URL (optional, for QR generation)<input name="blobSas" type="password" maxlength="4096" spellcheck="false" autocomplete="new-password"></label>
             </fieldset>
-          </form>
-          <form id="photoShareSettings" method="dialog" autocomplete="off">
-            <label>Azure Blob container SAS URL (optional)<input name="blobSas" type="password" maxlength="4096" spellcheck="false" autocomplete="new-password" aria-describedby="blobSasHelp"></label>
-            <p id="blobSasHelp" class="settings-help muted" lang="tr">Anonim okumaya açık container için yalnızca Create izni kullan. SAS açık sekmenin oturumunda kiosk ve Copilot arasında ortak kullanılır. QR, yüklenen fotoğrafın imzasız adresini açar; bu bağlantı süreli değildir.</p>
-            <label class="remove-sas" lang="tr" hidden><input name="removeSas" type="checkbox"> Bu oturumdaki SAS’ı kaldır</label>
-            <button type="submit" class="settings-save" lang="tr">Paylaşımı kaydet</button>
           </form>
           </div>
           <div class="connection-actions">
-            <button type="submit" form="connection" id="applyLaunch" class="settings-save">Apply &amp; Launch</button>
+            <button type="button" id="applyLaunch" class="settings-save" disabled>Apply &amp; Launch</button>
             <button type="button" id="launchDemo" class="settings-secondary">Demo Mode</button>
           </div>
         </section>
@@ -201,15 +193,15 @@
   </dialog>
   <input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
   <div id="notice" role="status" class="notice" hidden></div>
-  <script src="samples.js?v=20261130-3"></script>
-  <script src="operator-vault.js?v=7"></script>
-  <script src="kiosk-session.js?v=1"></script>
-  <script src="kiosk-engine.js?v=20261130-13"></script>
-  <script src="invention.js?v=3"></script>
+  <script src="samples.js?v=20261201-2"></script>
+  <script src="operator-vault.js?v=9"></script>
+  <script src="kiosk-session.js?v=5"></script>
+  <script src="kiosk-engine.js?v=20261201-15"></script>
+  <script src="invention.js?v=6"></script>
   <script src="podcast-music.js?v=20261122-2"></script>
-  <script src="podcast-video.js?v=20261122-6"></script>
-  <script src="podcast.js?v=20261123-11"></script>
+  <script src="podcast-video.js?v=20261201-1"></script>
+  <script src="podcast.js?v=20261201-2"></script>
   <script src="copilot/output-library.js?v=20261130-3"></script>
-  <script src="copilot/app.js?v=20261130-11"></script>
+  <script src="copilot/app.js?v=20261201-14"></script>
 </body>
 </html>

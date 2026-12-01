@@ -42,25 +42,81 @@ const PodcastVideo = {
     const padding = (memory - memorySpeech) / 2;
     return { starts: [0, newspaper, newspaper + durations[1] + gap + padding], duration: newspaper + memory };
   },
+  waitUntilVisible(signal) {
+    signal?.throwIfAborted();
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        document.removeEventListener('visibilitychange', visible);
+        signal?.removeEventListener('abort', abort);
+      };
+      const visible = () => {
+        if (document.hidden) return;
+        cleanup();
+        resolve();
+      };
+      const abort = () => { cleanup(); reject(signal.reason); };
+      document.addEventListener('visibilitychange', visible);
+      signal?.addEventListener('abort', abort, { once: true });
+      visible();
+    });
+  },
+  async inForeground(signal, operation) {
+    for (;;) {
+      if (document.hidden) await this.waitUntilVisible(signal);
+      signal?.throwIfAborted();
+      const hidden = new AbortController();
+      const attempt = signal ? AbortSignal.any([signal, hidden.signal]) : hidden.signal;
+      const checkVisibility = () => { if (document.hidden) hidden.abort(); };
+      document.addEventListener('visibilitychange', checkVisibility);
+      try {
+        checkVisibility();
+        attempt.throwIfAborted();
+        const result = await operation(attempt);
+        checkVisibility();
+        attempt.throwIfAborted();
+        return result;
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (!hidden.signal.aborted || error !== hidden.signal.reason) throw error;
+      } finally {
+        document.removeEventListener('visibilitychange', checkVisibility);
+      }
+    }
+  },
+  resumeAudio(context, signal) {
+    signal.throwIfAborted();
+    if (context.state === 'running') return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const fail = () => new Error('Video sesi başlatılamadı. Oluştur düğmesine basarak yeniden dene.');
+      const finish = (settle, value) => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+        settle(value);
+      };
+      const abort = () => finish(reject, signal.reason);
+      const timer = setTimeout(() => finish(reject, fail()), 5000);
+      signal.addEventListener('abort', abort, { once: true });
+      context.resume().then(
+        () => context.state === 'running' ? finish(resolve) : finish(reject, fail()),
+        error => finish(reject, error),
+      );
+    });
+  },
   prepare(signal) {
     signal?.throwIfAborted();
     const mimeType = this.format();
     const AudioContextType = window.AudioContext || window.webkitAudioContext;
     const context = new AudioContextType();
-    let timer, abort;
-    const ready = new Promise((resolve, reject) => {
-      abort = () => reject(signal.reason);
-      signal?.addEventListener('abort', abort, { once: true });
-      timer = setTimeout(() => reject(new Error('Video sesi başlatılamadı. Oluştur düğmesine basarak yeniden dene.')), 5000);
-      context.resume().then(() => { clearTimeout(timer); signal?.removeEventListener('abort', abort); resolve(); }, reject);
-    });
+    const lifetime = new AbortController();
+    const ready = this.inForeground(signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal,
+      attempt => this.resumeAudio(context, attempt));
     let disposed = false;
     return {
       context, mimeType, ready,
       async dispose() {
         if (disposed) return;
         disposed = true;
-        clearTimeout(timer); signal?.removeEventListener('abort', abort);
+        lifetime.abort();
         await context.close();
       },
     };
@@ -68,9 +124,8 @@ const PodcastVideo = {
   async render({ scenes, signal, session, music }) {
     signal?.throwIfAborted();
     if (!Array.isArray(scenes) || scenes.length !== 3 || scenes.some((scene, index) => scene.kind !== ['context', 'memory', 'ending'][index] || !scene.audio || !scene.image)) throw new Error('Video üç sıralı sahne, görsel ve ses içermeli.');
-    if (document.hidden) throw new Error('Video oluştururken bu sekmeyi açık tut ve yeniden dene.');
     await session.ready;
-    if (session.context.state !== 'running') throw new Error('Video sesi başlatılamadı. Yeniden oluştur düğmesine basarak tekrar dene.');
+    signal?.throwIfAborted();
     const decode = async data => {
       const bytes = Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), char => char.charCodeAt(0));
       return session.context.decodeAudioData(bytes.buffer);
@@ -79,7 +134,6 @@ const PodcastVideo = {
       Promise.all(scenes.map(scene => decode(scene.audio))), Promise.all(scenes.map(scene => loadImage(scene.image))), session.context.decodeAudioData(music.slice(0)),
     ]);
     signal?.throwIfAborted();
-    if (document.hidden) throw new Error('Video oluştururken bu sekmeyi açık tut ve yeniden dene.');
     const context = session.context, timeline = this.timeline(audio.map(clip => clip.duration));
     const buffer = context.createBuffer(1, Math.ceil(timeline.duration * context.sampleRate), context.sampleRate);
     const starts = timeline.starts.map(time => Math.round(time * context.sampleRate) / context.sampleRate);
@@ -92,32 +146,44 @@ const PodcastVideo = {
     const grain = document.createElement('canvas'); grain.width = 144; grain.height = 180;
     this.drawFrame(canvas, pictures[0], 0);
     const videoPoster = canvas.toDataURL('image/png');
+    // Hidden tabs can stop producing canvas frames. Retry only local recording, using the same decoded scenes and audio.
+    const video = await this.inForeground(signal, async attempt => {
+      await this.resumeAudio(context, attempt);
+      return this.record({ canvas, grain, pictures, starts, buffer, session, signal: attempt });
+    });
+    await this.validate(video);
+    signal?.throwIfAborted();
+    return { video, videoPoster, sceneStartTimes: starts, videoDuration: buffer.duration };
+  },
+  async record({ canvas, grain, pictures, starts, buffer, session, signal }) {
+    signal.throwIfAborted();
+    const context = session.context;
+    this.drawFrame(canvas, pictures[0], 0);
     const destination = context.createMediaStreamDestination();
     const source = context.createBufferSource(); source.buffer = buffer;
     source.connect(destination);
     const stream = canvas.captureStream(24);
     destination.stream.getAudioTracks().forEach(track => stream.addTrack(track));
     const chunks = [];
-    let recorder, frame, timer, stopTimer, failure, abort, visibility, started = false, completed = false;
+    let recorder, frame, timer, stopTimer, abort, started = false, completed = false;
     try {
       recorder = new MediaRecorder(stream, { mimeType: session.mimeType, videoBitsPerSecond: 2000000, audioBitsPerSecond: 128000 });
-      const video = await new Promise((resolve, reject) => {
-        const finish = error => {
-          if (completed || failure) return;
-          if (error) failure = error; else completed = true;
-          if (recorder.state !== 'inactive') recorder.stop();
-          else reject(error || new Error('Video kaydı beklenmedik şekilde durdu.'));
+      return await new Promise((resolve, reject) => {
+        const finish = () => {
+          if (recorder.state === 'inactive') {
+            reject(new Error('Video kaydı beklenmedik şekilde durdu.'));
+            return;
+          }
+          completed = true;
+          try { recorder.stop(); }
+          catch (error) { reject(error); }
         };
-        abort = () => finish(signal.reason);
-        visibility = () => { if (document.hidden) finish(new Error('Video oluşturulurken sekme arka plana geçti. Sekmeyi açık tutarak yeniden dene.')); };
-        signal?.addEventListener('abort', abort, { once: true });
-        document.addEventListener('visibilitychange', visibility);
+        abort = () => reject(signal.reason);
+        signal.addEventListener('abort', abort, { once: true });
         recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-        recorder.onerror = event => finish(event.error || new Error('Video kodlama başarısız.'));
+        recorder.onerror = event => reject(event.error || new Error('Video kodlama başarısız.'));
         recorder.onstop = () => {
-          signal?.removeEventListener('abort', abort);
-          document.removeEventListener('visibilitychange', visibility);
-          if (failure || !completed) reject(failure || new Error('Video kaydı tamamlanamadı.'));
+          if (!completed) reject(new Error('Video kaydı tamamlanamadı.'));
           else resolve(new Blob(chunks, { type: session.mimeType.split(';')[0] }));
         };
         const startAt = context.currentTime + .12;
@@ -128,21 +194,18 @@ const PodcastVideo = {
           this.drawFrame(canvas, pictures[index], time - starts[index], grain, duration, index);
           frame = requestAnimationFrame(draw);
         };
-        source.onended = () => { stopTimer = setTimeout(() => finish(), 160); };
+        source.onended = () => { stopTimer = setTimeout(finish, 160); };
         recorder.start(1000);
         source.start(startAt); started = true; draw();
-        timer = setTimeout(() => finish(new Error('Video kodlama zaman aşımına uğradı. Yeniden dene.')), (buffer.duration + 10) * 1000);
+        timer = setTimeout(() => reject(new Error('Video kodlama zaman aşımına uğradı. Yeniden dene.')), (buffer.duration + 10) * 1000);
       });
-      await this.validate(video);
-      signal?.throwIfAborted();
-      return { video, videoPoster, sceneStartTimes: starts, videoDuration: buffer.duration };
     } finally {
       clearTimeout(timer); clearTimeout(stopTimer); cancelAnimationFrame(frame);
-      signal?.removeEventListener('abort', abort);
-      document.removeEventListener('visibilitychange', visibility);
+      signal.removeEventListener('abort', abort);
+      if (recorder) recorder.ondataavailable = recorder.onerror = recorder.onstop = null;
       source.onended = null; if (started) source.stop(); source.disconnect();
       stream.getTracks().forEach(track => track.stop());
-      if (recorder?.state !== 'inactive') recorder?.stop();
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
     }
   },
   async validate(blob) {

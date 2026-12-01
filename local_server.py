@@ -29,7 +29,6 @@ ENV_FIELDS = {
 SHARE_FIELDS = {
     "AZURE_BLOB_CONTAINER_SAS_URL": "sas",
     "KIOSK_SHARE_PUBLIC_URL": "public_origin",
-    "KIOSK_SHARE_PAGE_URL": "page_url",
 }
 
 FRESH_KIOSK_PATHS = {
@@ -74,7 +73,7 @@ def load_sharing(path, environ):
         sas = config.get("sas", "").strip()
         if not sas:
             return None, "share_disabled"
-        return BlobShares(sas, config.get("public_origin", "").strip(), config.get("page_url", "").strip()), None
+        return BlobShares(sas, config.get("public_origin", "").strip()), None
     except (OSError, ValueError, UnicodeError, OverflowError):
         logging.error("Invalid private Blob sharing settings")
         return None, "share_config"

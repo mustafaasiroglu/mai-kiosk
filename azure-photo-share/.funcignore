@@ -1,7 +1,0 @@
-local.settings.json
-.env
-.env.*
-.git
-.vscode
-node_modules
-*.test.js

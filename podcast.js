@@ -619,14 +619,23 @@ SCREENS['podcast.memory'] = podcastEntryScreen({ step: 5, title: 'Detay', headin
 SCREENS['podcast.gen'] = {
   exp: 'podcast', step: 6, title: 'Radyo tiyatron hazırlanıyor', noIdle: true,
   guard: () => !STATE.podcast.product ? 'podcast.product' : !STATE.podcast.era ? 'podcast.era' : !STATE.podcast.moment ? 'podcast.moment' : !STATE.podcast.photo || !STATE.podcast.age ? 'podcast.camera' : null,
-  render(ctx) { ctx.stage = 0; ctx.stages = API.live ? PODCAST_STAGES : ['Kayıtlı sahneler yükleniyor', 'Kayıtlı radyo tiyatrosu yükleniyor']; return genViewHTML({ stages: ctx.stages, etaSec: API.live ? 150 : 5 }) + '<button class="btn btn-glass" data-act="cancel-revision">Vazgeç</button>'; },
+  render(ctx) {
+    ctx.stage = 0;
+    ctx.stages = API.live ? PODCAST_STAGES : ['Kayıtlı sahneler yükleniyor', 'Kayıtlı radyo tiyatrosu yükleniyor'];
+    ctx.tips = tipsFor('podcast');
+    return genViewHTML({ stages: ctx.stages, etaSec: API.live ? 150 : 5, tips: ctx.tips }) +
+      '<div class="scr-foot"><button type="button" class="btn btn-glass" data-act="cancel-revision">Vazgeç</button></div>';
+  },
   mount(el, ctx) {
     const controller = new AbortController();
     ctx.cleanup(() => controller.abort());
+    ParticlePortrait($('.gen-canvas', el), ctx, {
+      src: STATE.podcast.photo, palette: [EXPS.podcast.c1, EXPS.podcast.c2],
+    });
     el.addEventListener('click', event => {
       if (event.target.closest('[data-act="cancel-revision"]')) App.go(STATE.podcast.result ? 'podcast.result' : 'podcast.memory');
     });
-    runGenView(el, ctx, { stages: ctx.stages, estimateMs: API.live ? 150000 : 5000, tipsCount: 0, getStage: () => ctx.stage, onRetry: () => App.go('podcast.gen'),
+    runGenView(el, ctx, { stages: ctx.stages, estimateMs: API.live ? 150000 : 5000, tipsCount: ctx.tips.length, getStage: () => ctx.stage, onRetry: () => App.go('podcast.gen'),
       task: () => API.podcast.generate(STATE.podcast, { signal: controller.signal, onStage: stage => { ctx.stage = stage; } }),
     }).then(result => { if (ctx.alive) { STATE.podcast.result = result; App.go('podcast.result'); } }).catch(error => {
       if (ctx.alive && !controller.signal.aborted) $('.gen-error .lead', el).textContent = error.message;

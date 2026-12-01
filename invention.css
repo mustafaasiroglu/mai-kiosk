@@ -45,60 +45,6 @@ body[data-exp="invention"] {
 .invention-camera-demo .invention-demo-guide { display: flex; }
 .invention-camera-demo :is(video, .cam-shot, .cam-guide, .cam-corners, .tip-list) { display: none; }
 
-.qr-card.qr-card-compact {
-  width: min(100%, 560px);
-  gap: clamp(10px, 1.5vmin, 16px);
-  padding: clamp(12px, 1.7vmin, 18px);
-  border: 1px solid color-mix(in srgb, var(--acc1) 30%, var(--line));
-  border-radius: 18px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--acc1) 10%, #181627), #151425);
-  color: var(--ink);
-  box-shadow: none;
-}
-.qr-card.qr-card-compact .qr-box {
-  width: clamp(128px, 15vmin, 144px);
-  height: auto;
-  aspect-ratio: 1;
-  border-radius: 9px;
-}
-.qr-card-compact .qr-copy { display: grid; justify-items: start; gap: 5px; }
-.qr-card-compact .qr-copy b { font-size: clamp(16px, 2vmin, 20px); }
-.qr-card-compact .qr-copy b .ic { font-size: 19px; }
-.qr-card-compact .qr-copy > span, .qr-card-compact .qr-url {
-  margin: 0;
-  color: var(--ink2);
-  font: 400 clamp(12px, 1.55vmin, 15px)/1.4 var(--font-text);
-  word-break: normal;
-  overflow-wrap: anywhere;
-}
-.qr-card-compact .qr-url { color: #dec8ee; }
-.qr-card-compact .btn {
-  height: auto;
-  margin: 3px 0 0;
-  padding: 8px 14px;
-  border-color: #b393d3;
-  background: #e5cfff;
-  color: #211533;
-  font-size: clamp(13px, 1.65vmin, 16px);
-  line-height: 1.25;
-  text-decoration: none;
-  white-space: normal;
-}
-.qr-card-compact .btn:hover { background-color: #f3e7ff; }
-.qr-card-compact .qr-link:not([hidden]) {
-  display: inline-flex;
-  margin-top: 0;
-  padding: 0 10px;
-  /* Keep the 44px touch target without painting the whole area. */
-  border-block: 6px solid transparent;
-  border-inline: 0;
-  background-clip: padding-box;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  font-size: clamp(12px, 1.4vmin, 14px);
-  text-align: center;
-}
-
 .agent-invention { --cp-agent-color: var(--cp-accent); }
 .invention-copilot-options {
   display: grid;

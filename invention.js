@@ -184,6 +184,8 @@ function inventionDemoArt(design, variation = 0) {
 
 const inventionDemoUrl = (design, variation) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(inventionDemoArt(design, variation));
 
+const INVENTION_DEMO_NOTE = 'Demo: Sabit örnek gösteriliyor; seçimlerin bu görseli değiştirmez.';
+
 const Invention = {
   async generate(values, { signal, onConnectionReady, fast = false, variation = 0 } = {}) {
     const design = inventionPicks(values);
@@ -206,6 +208,12 @@ const Invention = {
       raw = await MAI.edit(buildInventionPrompt(design, variation), [reference, wordmark], signal, { preparePhoto: true, retryThrottled: true, onConnectionReady });
     } else {
       if (!fast) await API.wait(1600);
+      const image = await SavedSamples.image('invention', signal, { optional: true });
+      if (image) {
+        await loadImage(image);
+        signal?.throwIfAborted();
+        return { design, image, savedDemo: true };
+      }
       raw = inventionDemoUrl(design, variation);
     }
     signal?.throwIfAborted();
@@ -316,11 +324,11 @@ SCREENS['invention.result'] = {
   exp: 'invention', step: 5, title: 'İcat sonucu',
   guard: () => STATE.invention.result ? null : 'invention.base',
   render() {
-    const { image, design } = STATE.invention.result;
+    const { image, design, savedDemo } = STATE.invention.result;
     return resultViewHTML({
-      img: image, alt: `${design.title} adlı atıştırmalık icadı`, step: 5, showShare: API.live, compactShare: true,
-      demoNote: 'Demo: Seçimlerine göre çizilen temsili sahne. Kamera kullanılmadı; kişisel portre üretilmedi.',
-      title: esc(design.title), text: esc(inventionDetails(design)),
+      img: image, alt: savedDemo ? 'Kayıtlı atıştırmalık icadı örneği' : `${design.title} adlı atıştırmalık icadı`, step: 5, showShare: API.live,
+      demoNote: savedDemo ? INVENTION_DEMO_NOTE : 'Demo: Seçimlerine göre çizilen temsili sahne. Kamera kullanılmadı; kişisel portre üretilmedi.',
+      title: esc(savedDemo ? `${EXPS.invention.name} · Demo` : design.title), text: savedDemo ? 'Kayıtlı örnek çıktı' : esc(inventionDetails(design)),
     });
   },
   mount(el, ctx) {

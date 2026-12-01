@@ -62,7 +62,6 @@ a { color: inherit; }
 h1, h2, h3, p { margin: 0; }
 svg { display: block; width: 20px; height: 20px; flex: none; }
 .shell { display: flex; height: 100dvh; overflow: hidden; background: var(--cp-surface); }
-.live-resume { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
 .sidebar, .workspace { flex: 0 0 320px; display: flex; flex-direction: column; min-width: 0; background: var(--cp-surface); }
 .sidebar { padding: 10px; border-right: 1px solid var(--cp-border); }
 .sidebar header, .workspace header, dialog header, .identity, .topbar { display: flex; align-items: center; gap: 12px; }
@@ -289,8 +288,6 @@ dialog input { display: block; width: 100%; padding: 8px 10px; border: 1px solid
 .settings-content fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .settings-content fieldset:disabled input { background: var(--cp-surface-soft); color: var(--cp-text-muted); }
 .settings-help { font-size: 14px; margin-top: 14px; }
-.remove-sas:not([hidden]) { display: flex; align-items: center; gap: 8px; }
-.remove-sas input { width: auto; margin: 0; }
 .settings-save { margin-top: 20px; padding: 9px 24px; border-radius: 12px; background: var(--cp-text); color: var(--cp-surface); }
 .settings-save:disabled, fieldset:disabled .settings-save { cursor: default; opacity: .5; }
 #settingsStatus:not(:empty) { margin-top: 20px; }

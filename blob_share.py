@@ -52,18 +52,6 @@ def public_share_origin(value):
     return f"https://{parsed.netloc}"
 
 
-def public_share_page(value):
-    if not value:
-        return ""
-    parsed = urlsplit(value)
-    origin = public_share_origin(f"{parsed.scheme}://{parsed.netloc}")
-    path = parsed.path
-    if (value != origin + path or not re.fullmatch(r"/(?:[a-zA-Z0-9._-]+/)*(?:foto/?|share\.html)", path)
-            or {".", ".."} & set(path.split("/"))):
-        raise ValueError("Expected an HTTPS /foto/ page without a query or fragment")
-    return value + "/" if path.endswith("/foto") else value
-
-
 @dataclass(frozen=True)
 class ShareLink:
     filename: str
@@ -73,7 +61,7 @@ class ShareLink:
 
 
 class BlobShares:
-    def __init__(self, sas, public_origin="", page_url=""):
+    def __init__(self, sas, public_origin=""):
         if not re.fullmatch(r"[!-~]{1,4096}", sas):
             raise ValueError("Invalid SAS URL characters")
         url = urlsplit(sas)
@@ -96,9 +84,6 @@ class BlobShares:
         self._expiry = utc_timestamp(fields.get("se", ""))
         self._start = utc_timestamp(fields["st"]) if fields.get("st") else 0
         self.public_origin = public_share_origin(public_origin)
-        self.page_url = public_share_page(page_url)
-        if self.page_url and not self.public_origin:
-            raise ValueError("The share page needs a public read-only service")
         self._links = {}
         self._lock = threading.Lock()
         self._requests = threading.BoundedSemaphore(4)
@@ -108,8 +93,6 @@ class BlobShares:
             raise ShareError(503, "storage_sas_time")
 
     def link_url(self, token):
-        if self.page_url:
-            return f"{self.page_url}#{token}"
         return f"{self.public_origin}/s/{token}"
 
     def upload(self, image, media_type):
