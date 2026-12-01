@@ -1,9 +1,10 @@
 # MAI Kiosk
 
-A browser-based Microsoft Foundry demo with four experiences: a themed portrait
-studio, a snack design lab, a Time Travel radio story, and Lezzet 2.0, a photo
-session with a chocolate robot. Use the classic kiosk or the Copilot Chat and
-Cowork interfaces.
+A browser-based event kiosk with four experiences: themed portraits, snack
+packaging design, Time Travel radio-story videos, and Lezzet 2.0 portraits with
+a chocolate robot. Choose Dark Kiosk, Copilot Chat.
+**Demo Mode** uses saved examples without credentials, camera access, or model
+calls. In **Live mode** user photos are processed by Microsoft MAI models.
 
 ## Run
 
@@ -13,81 +14,92 @@ Start the local server with Python 3.10+:
 python local_server.py --port 8000
 ```
 
-- [Classic kiosk](http://localhost:8000/)
-- [Copilot Chat](http://localhost:8000/copilot/?ui=chat)
-- [Copilot Cowork](http://localhost:8000/copilot/?ui=cowork)
+- [Classic kiosk](https://mustafaasiroglu.github.io/mai-kiosk/)
+- [Copilot Chat](https://mustafaasiroglu.github.io/mai-kiosk/copilot/?ui=chat)
 
-The static site can also be hosted from the repository root on GitHub Pages.
-Use HTTPS or localhost for Live mode and camera access.
+For GitHub Pages, publish the branch and repository root that contain
+`index.html`. Use HTTPS or localhost for Live mode and camera access.
 
-## Settings and live mode
+## Live setup
 
-The site opens without a PIN. Demo Mode does not request the camera or
-call Foundry. The Photo Studio preview and animation default to the image set
-by `SAMPLE_PHOTO_SOURCE` in `samples.js` (`samples\reference.png`). Time Travel
-uses the portrait animation and the same **Biliyor muydun?** cards while
-preparing the video. If you switch tabs during the final recording, it starts
-recording again when you return, reusing the generated scenes and narration
-without making new model calls.
+### 1. Microsoft Foundry
 
-To use your own reference photo at **Step 3: Poz** only for **Coco Star** with
-**Yılbaşı Kar Küresi** or **Minecraft Dünyası**, save one JPEG as
-`samples\reference-cocostar.jpg`. Both selections use that photo in the
-preview and following animation. All other selections, or a missing custom
-file, use the default reference. The reference does not change the saved
-results.
+1. In Azure Portal, [create a Microsoft Foundry resource](https://learn.microsoft.com/en-us/azure/ai-services/multi-service-resource)
+   or reuse one. Choose a subscription, resource group, and region that supports
+   the models you need. Open a Foundry project on that resource.
+2. In [Microsoft Foundry](https://ai.azure.com/), go to **Build → Catalog → Model Catalog**.
+   Select each model, choose **Deploy**, and copy its deployment name from **Build → Models → MAI-Image-2.7**.
 
-To customize the **Coco Star** demo results separately, save the finished JPEGs
-(ideally 4:5) as `samples\photo-cocostar-snowglobe.jpg` for **Yılbaşı Kar Küresi**
-and `samples\photo-cocostar-blocky.jpg` for **Minecraft Dünyası**. Demo Mode
-shows the finished files without editing a selfie. A missing file leaves
-that theme's existing demo in place, and other selections are unchanged.
-These are static assets: anyone who can access a deployed site can open them.
+   | Connections field | What to deploy on the same resource |
+   |---|---|
+   | **Image model deployment** | An [MAI model that supports image edits](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-mai-image), such as `MAI-Image-2.7` where available. |
+   | **Text model deployment** | For Lab and Time Travel, a GPT chat deployment with image input and structured JSON output, such as `gpt-5.4-mini` where available. |
 
-To show a saved Lezzet 2.0 result instead of an illustration, put a JPEG
-at `samples\invention-demo.jpg`. Both interfaces display it unchanged and
-include it in the Samples gallery.
+3. In Azure Portal, open the Foundry resource's **Keys and Endpoint** page.
+   Copy a key into **Foundry API key**. For **Foundry endpoint**, use the
+   resource URL `https://<resource-name>.services.ai.azure.com`, not a project
+   or Playground URL. Time Travel also needs Speech access on this resource;
+   choose a supported narrator under **Settings → Voice**.
 
-In **Settings → Connections**, enter your Foundry endpoint,
-API key, and MAI image-edit deployment name. The lab and Time Travel also
-use a text model deployment; live Time Travel needs a WebIQ key.
+### 2. Microsoft Web IQ (Time Travel only)
 
-Select **Apply & Launch** and enter the fixed four-digit launch PIN **2760**.
-The same PIN applies in Dark Kiosk, Copilot Chat, and Cowork. After a successful
-launch, each new Settings visit in that tab also asks for the PIN. Reloading
-(including Ctrl+Shift+R or Ctrl+F5) clears the connection secrets and lets you
-open Settings without a PIN until you **Apply & Launch** again. This public code
-is a local confirmation step, not authentication. Leave the SAS field blank
-to launch without direct Blob QR sharing.
+In Azure Portal, [create a **Microsoft Web IQ** resource](https://learn.microsoft.com/en-us/web-iq/get-started/deploy-azure-portal)
+in a subscription. Open the [Web IQ Developer Portal](https://webiq.microsoft.ai/),
+select **Get Started**, and link the same subscription and resource.
+In [Profile Management](https://webiq.microsoft.ai/profiles), select that app
+profile and create an API key. Paste the key, not the AppID or Foundry key, in
+**WebIQ API key**.
 
-Use **Settings → General → Preferred Interface** to switch in the same tab.
-Settings stays open and highlights the active interface. The classic kiosk
-uses dark settings; Copilot uses the browser's system theme. Both
-interfaces share the tab's in-memory connections; reloading or opening another
-tab starts a new session. API keys and SAS URLs are not saved to browser storage,
-page links, or output history. Do not commit credentials or local `.env` files.
+### 3. Azure Blob Storage (optional QR sharing)
 
-## Photo and video QR sharing
+In Azure Portal, create or open a **Storage Account**. Under **Data storage →
+Containers**, use a dedicated output container approved for [anonymous **Blob** reads](https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-configure).
+Anyone with the unsigned QR link can view the file. If public reads are not
+approved, leave direct Blob QR sharing off.
 
-In **Connections**, enter an HTTPS-only container SAS with **Create** permission
-in **Azure Blob container SAS URL (optional, for QR generation)**. The Azure
-container must already allow anonymous **Blob** reads. Set Blob CORS to allow
-`PUT` from the exact site origin and the headers `content-type`, `if-none-match`,
-`x-ms-blob-type`, `x-ms-blob-cache-control`, and `x-ms-version`.
+In the **same Storage Account**, open **Resource sharing (CORS) → Blob service**
+and save this rule:
 
-**Apply & Launch** saves the keys and optional SAS for the current tab.
-The SAS field is editable like the API key fields. Clear it and apply to
-remove the grant from this tab. Updating only the SAS keeps the current result
-available for sharing.
+| Setting | Value |
+|---|---|
+| Allowed origins | `https://<YOURWEBSITE>` |
+| Allowed methods | `PUT` |
+| Allowed headers | `content-type,if-none-match,x-ms-blob-type,x-ms-blob-cache-control,x-ms-version` |
+| Exposed headers | `x-ms-error-code` |
+| Max age (seconds) | `300` |
 
-Photos and Time Travel videos (MP4 or WebM) use the same upload-only SAS and
-CORS settings. A result is uploaded only after the visitor chooses to share
-it from the kiosk's **Telefonuna al** card or the Copilot result. The QR opens
-the unsigned Blob URL; it never includes the upload SAS. Anyone with the URL
-can view the file while it is publicly available. Use an Azure lifecycle rule
-to limit how long results are retained. The local Python server still supports
-local preview and private photo sharing through `/s/`; it does not upload
-videos. The old `/foto/` reader and Function are not required.
+Use your deployment's exact origin without a repository path or trailing
+slash. Add `http://localhost:8000` separately if you upload directly from there.
+If the browser's `OPTIONS` request returns 403, check that the rule is on the
+Storage Account named in the SAS URL.
+
+Open **Data storage → Containers → your container → … → Generate SAS**.
+Under **Permissions**, select **Create only** (no Read, Write, List, or Delete).
+Set **HTTPS only**, a start time that is already valid, and a short expiry.
+Select **Generate SAS token and URL** and copy the full **Blob SAS URL** into
+**Azure Blob container SAS URL**.
+Generate it for the container, not a single blob or the whole account.
+
+Photos and videos upload only when the visitor chooses to share. The QR never
+contains the SAS. Use a lifecycle rule to limit retention. The local Python
+`/s/` photo-sharing route is separate and does not run on GitHub Pages.
+
+### 4. Launch the kiosk
+
+Open **Settings → Connections**, enter the values above, and select
+**Apply & Launch**. Enter the fixed PIN **2760**. The first Settings visit is
+PIN-free; after launch, reopening Settings in that tab requires the PIN.
+Leave the SAS blank to run without direct Blob QR sharing.
+
+**Settings → General → Preferred Interface** switches interfaces without
+losing the in-tab connection. Keys and SAS stay in that tab and are cleared
+on reload. The PIN is not authentication. 
+
+## Demo assets
+
+The reference photo does not alter saved results. If an optional file is
+missing, the kiosk uses its built-in demo. Only publish images you intend to
+make available on the site.
 
 ## Checks
 
