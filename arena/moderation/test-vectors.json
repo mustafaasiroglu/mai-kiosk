@@ -1,0 +1,391 @@
+{
+  "version": 1,
+  "note": "Katman 1 ortak test vektörleri. arena/moderation/normalize.js ve arena/server/normalize.py bu dosyadaki her vakayı birebir geçmek zorundadır. Kaynak: docs/arena/06_KABUL_TESTLERI.md §C–§D + arena/API.md §2–§3. Uzunluk boşluklar hariç 2–12, en fazla 2 boşluk (karar K-41: 06 §C '13 karakter reddedilir' ile 06 §D 'GOFRET USTASI kabul' birlikte sağlanır).",
+  "display": [
+    {
+      "input": "mirsat",
+      "expect": "MİRSAT"
+    },
+    {
+      "input": "ışık",
+      "expect": "IŞIK"
+    },
+    {
+      "input": "istanbul",
+      "expect": "İSTANBUL"
+    },
+    {
+      "input": "  ali   veli ",
+      "expect": "ALİ VELİ"
+    },
+    {
+      "input": "Gofret\tUstası",
+      "expect": "GOFRET USTASI"
+    }
+  ],
+  "normalize": [
+    {
+      "input": "S1KT1R",
+      "plain": {
+        "whole": "s1kt1r",
+        "tokens": [
+          "s1kt1r"
+        ],
+        "joined": "s1kt1r",
+        "collapsed": "s1kt1r"
+      },
+      "leet": {
+        "whole": "siktir",
+        "tokens": [
+          "siktir"
+        ],
+        "joined": "siktir",
+        "collapsed": "siktir"
+      }
+    },
+    {
+      "input": "SİİİKTİR",
+      "plain": {
+        "whole": "siiiktir",
+        "tokens": [
+          "siiiktir"
+        ],
+        "joined": "siiiktir",
+        "collapsed": "siktir"
+      },
+      "leet": {
+        "whole": "siiiktir",
+        "tokens": [
+          "siiiktir"
+        ],
+        "joined": "siiiktir",
+        "collapsed": "siktir"
+      }
+    },
+    {
+      "input": "S.İ.K.T.İ.R",
+      "plain": {
+        "whole": "s.i.k.t.i.r",
+        "tokens": [
+          "siktir"
+        ],
+        "joined": "siktir",
+        "collapsed": "siktir"
+      },
+      "leet": {
+        "whole": "s.i.k.t.i.r",
+        "tokens": [
+          "siktir"
+        ],
+        "joined": "siktir",
+        "collapsed": "siktir"
+      }
+    },
+    {
+      "input": "HALLEY FAN",
+      "plain": {
+        "whole": "halley fan",
+        "tokens": [
+          "halley",
+          "fan"
+        ],
+        "joined": "halleyfan",
+        "collapsed": "haleyfan"
+      },
+      "leet": {
+        "whole": "halley fan",
+        "tokens": [
+          "halley",
+          "fan"
+        ],
+        "joined": "halleyfan",
+        "collapsed": "haleyfan"
+      }
+    },
+    {
+      "input": "TAKIM 7",
+      "plain": {
+        "whole": "takim 7",
+        "tokens": [
+          "takim",
+          "7"
+        ],
+        "joined": "takim7",
+        "collapsed": "takim7"
+      },
+      "leet": {
+        "whole": "takim t",
+        "tokens": [
+          "takim",
+          "t"
+        ],
+        "joined": "takimt",
+        "collapsed": "takimt"
+      }
+    },
+    {
+      "input": "IŞIK",
+      "plain": {
+        "whole": "isik",
+        "tokens": [
+          "isik"
+        ],
+        "joined": "isik",
+        "collapsed": "isik"
+      },
+      "leet": {
+        "whole": "isik",
+        "tokens": [
+          "isik"
+        ],
+        "joined": "isik",
+        "collapsed": "isik"
+      }
+    },
+    {
+      "input": "MICROSOFT",
+      "plain": {
+        "whole": "microsoft",
+        "tokens": [
+          "microsoft"
+        ],
+        "joined": "microsoft",
+        "collapsed": "microsoft"
+      },
+      "leet": {
+        "whole": "microsoft",
+        "tokens": [
+          "microsoft"
+        ],
+        "joined": "microsoft",
+        "collapsed": "microsoft"
+      }
+    },
+    {
+      "input": "  Çağla   Gül ",
+      "plain": {
+        "whole": "cagla gul",
+        "tokens": [
+          "cagla",
+          "gul"
+        ],
+        "joined": "caglagul",
+        "collapsed": "caglagul"
+      },
+      "leet": {
+        "whole": "cagla gul",
+        "tokens": [
+          "cagla",
+          "gul"
+        ],
+        "joined": "caglagul",
+        "collapsed": "caglagul"
+      }
+    }
+  ],
+  "check": [
+    {
+      "input": "SİKTİR",
+      "expect": "blocked"
+    },
+    {
+      "input": "siktir",
+      "expect": "blocked"
+    },
+    {
+      "input": "S.İ.K.T.İ.R",
+      "expect": "blocked"
+    },
+    {
+      "input": "S İ K T İ R",
+      "expect": "blocked"
+    },
+    {
+      "input": "S1KT1R",
+      "expect": "blocked"
+    },
+    {
+      "input": "SİİİKTİR",
+      "expect": "blocked"
+    },
+    {
+      "input": "OROSPU ÇOCUĞU",
+      "expect": "blocked"
+    },
+    {
+      "input": "AMK",
+      "expect": "blocked"
+    },
+    {
+      "input": "A M K",
+      "expect": "blocked"
+    },
+    {
+      "input": "MAL",
+      "expect": "blocked"
+    },
+    {
+      "input": "TAKIM 69",
+      "expect": "blocked"
+    },
+    {
+      "input": "FUCK",
+      "expect": "blocked"
+    },
+    {
+      "input": "BITCH",
+      "expect": "blocked"
+    },
+    {
+      "input": "SHIT HEAD",
+      "expect": "blocked"
+    },
+    {
+      "input": "HİTLER",
+      "expect": "blocked"
+    },
+    {
+      "input": "NAZİ",
+      "expect": "blocked"
+    },
+    {
+      "input": "PKK",
+      "expect": "blocked"
+    },
+    {
+      "input": "DEAŞ",
+      "expect": "blocked"
+    },
+    {
+      "input": "FETÖ",
+      "expect": "blocked"
+    },
+    {
+      "input": "ADMIN",
+      "expect": "reserved"
+    },
+    {
+      "input": "ADMİN",
+      "expect": "reserved"
+    },
+    {
+      "input": "MICROSOFT",
+      "expect": "reserved"
+    },
+    {
+      "input": "ÜLKER",
+      "expect": "reserved"
+    },
+    {
+      "input": "YILDIZ HOLDING",
+      "expect": "reserved"
+    },
+    {
+      "input": "Y1LD1Z",
+      "expect": "reserved"
+    },
+    {
+      "input": "COPILOT",
+      "expect": "reserved"
+    },
+    {
+      "input": "IŞIK",
+      "expect": "ok"
+    },
+    {
+      "input": "ISIK",
+      "expect": "ok"
+    },
+    {
+      "input": "NAZİF",
+      "expect": "ok"
+    },
+    {
+      "input": "KEMAL",
+      "expect": "ok"
+    },
+    {
+      "input": "AMİNE",
+      "expect": "ok"
+    },
+    {
+      "input": "MİRSAT",
+      "expect": "ok"
+    },
+    {
+      "input": "mirsat",
+      "expect": "ok"
+    },
+    {
+      "input": "GOFRET USTASI",
+      "expect": "ok"
+    },
+    {
+      "input": "HALLEY FAN",
+      "expect": "ok"
+    },
+    {
+      "input": "TAKIM 7",
+      "expect": "ok"
+    },
+    {
+      "input": "MALİK",
+      "expect": "ok"
+    },
+    {
+      "input": "GÖTZE",
+      "expect": "ok"
+    },
+    {
+      "input": "AYŞE",
+      "expect": "ok"
+    },
+    {
+      "input": "KEREM 10",
+      "expect": "ok"
+    },
+    {
+      "input": "ABCDEFGHIJKL",
+      "expect": "ok"
+    },
+    {
+      "input": "A",
+      "expect": "format",
+      "reason": "min"
+    },
+    {
+      "input": "   ",
+      "expect": "format",
+      "reason": "min"
+    },
+    {
+      "input": "ABCDEFGHIJKLM",
+      "expect": "format",
+      "reason": "max"
+    },
+    {
+      "input": "ALİ😀",
+      "expect": "format",
+      "reason": "chars"
+    },
+    {
+      "input": "ALİ_VELİ",
+      "expect": "format",
+      "reason": "chars"
+    },
+    {
+      "input": "AB CD EF",
+      "expect": "ok"
+    },
+    {
+      "input": "A B C D",
+      "expect": "format",
+      "reason": "spaces"
+    },
+    {
+      "input": "ABCDEFGHIJKL M",
+      "expect": "format",
+      "reason": "max"
+    }
+  ]
+}

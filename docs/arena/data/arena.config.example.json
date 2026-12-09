@@ -1,0 +1,72 @@
+{
+  "arena": {
+    "enabled": true,
+    "eventId": "yildiz-holding-2026-12",
+    "kioskId": "kiosk-1",
+    "timezone": "Europe/Istanbul",
+    "accent": { "from": "#22D3EE", "to": "#8B5CF6" },
+    "games": {
+      "lezzet-kesici": { "enabled": true },
+      "yildiz-kosusu": { "enabled": true },
+      "gofret-kulesi": { "enabled": true }
+    },
+    "idle": {
+      "arenaScreensSec": 45,
+      "lobbySec": 90,
+      "inGameNoInputSec": 20,
+      "resultAutoReturnSec": 30
+    },
+    "leaderboard": {
+      "limit": 10,
+      "defaultScope": "today",
+      "refreshSec": 10,
+      "tvRotateSec": 12
+    },
+    "name": {
+      "minLength": 2,
+      "maxLength": 12,
+      "tokenTtlMin": 60
+    },
+    "moderation": {
+      "contentSafety": {
+        "enabled": true,
+        "apiVersion": "2024-09-01",
+        "rejectAtSeverity": 2,
+        "blocklistName": "arena-names",
+        "timeoutMs": 2500
+      },
+      "foundry": {
+        "enabled": true,
+        "timeoutMs": 3000
+      },
+      "cacheMin": 30
+    },
+    "admin": { "localModePin": "2760" },
+    "audio": { "enabled": true },
+    "perf": { "maxDpr": 2, "autoDegradeBelowFps": 45 },
+    "mascots": [
+      { "id": "gunes",    "label": "Güneş",           "image": "<mevcut güneş küresi yolu>",  "color": "#FDB022" },
+      { "id": "katman",   "label": "Katman",          "image": "<mevcut katman küresi yolu>", "color": "#38BDF8" },
+      { "id": "kalp",     "label": "Kalp",            "image": "<mevcut kalp küresi yolu>",   "color": "#F43F5E" },
+      { "id": "kuyruklu", "label": "Kuyruklu Yıldız", "image": "<mevcut yıldız küresi yolu>", "color": "#A78BFA" },
+      { "id": "roket",    "label": "Roket",           "image": "<yeni SVG>",                  "color": "#FB923C" },
+      { "id": "tac",      "label": "Taç",             "image": "<yeni SVG>",                  "color": "#FACC15" }
+    ],
+    "products": [
+      { "id": "biskuvi",  "label": "Bisküvi",      "image": "<Lezzet Lab 'Temel 01' görseli>", "color": "#E8B56A" },
+      { "id": "gofret",   "label": "Gofret",       "image": "<Lezzet Lab 'Temel 02' görseli>", "color": "#C98A3F" },
+      { "id": "cikolata", "label": "Çikolata Bar", "image": "<Lezzet Lab 'Temel 03' görseli>", "color": "#5A3221" },
+      { "id": "kek",      "label": "Kek",          "image": "<Lezzet Lab 'Temel 04' görseli>", "color": "#F2D27A" }
+    ]
+  },
+  "env": {
+    "_note": "Bunlar .env içine gider, config dosyasına değil. Frontend'e asla gönderilmez.",
+    "ARENA_ENABLED": "true",
+    "ARENA_STORE": "table | file | local",
+    "ARENA_NAME_TOKEN_SECRET": "<rastgele 32+ byte>",
+    "CONTENT_SAFETY_ENDPOINT": "https://<kaynak-adı>.cognitiveservices.azure.com",
+    "CONTENT_SAFETY_KEY": "<anahtar veya boş bırak: Managed Identity>",
+    "ARENA_MODERATION_DEPLOYMENT": "<Foundry'deki küçük sohbet modeli dağıtım adı>",
+    "AZURE_STORAGE_CONNECTION_STRING": "<ARENA_STORE=table ise; repoda mevcut değişken varsa onu kullan>"
+  }
+}

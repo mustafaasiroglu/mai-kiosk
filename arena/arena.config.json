@@ -1,0 +1,205 @@
+{
+  "arena": {
+    "enabled": true,
+    "apiOrigin": null,
+    "eventId": "yildiz-holding-2026-12",
+    "kioskId": "kiosk-1",
+    "timezone": "Europe/Istanbul",
+    "utcOffsetMinutes": 180,
+    "accent": {
+      "from": "#22D3EE",
+      "to": "#8B5CF6"
+    },
+    "gameOrder": [
+      "lezzet-kesici",
+      "yildiz-kosusu",
+      "gofret-kulesi"
+    ],
+    "games": {
+      "lezzet-kesici": {
+        "enabled": true,
+        "title": "Lezzet Kesici",
+        "scoreUnit": "puan",
+        "maxPlausible": {
+          "perSecond": 250
+        },
+        "tagline": "60 saniye. Kes, kombola, zirveye çık.",
+        "durationLabel": "60 sn"
+      },
+      "yildiz-kosusu": {
+        "enabled": true,
+        "title": "Yıldız Koşusu",
+        "scoreUnit": "puan",
+        "maxPlausible": {
+          "perSecond": 400
+        },
+        "tagline": "Yıldızları topla, lezzetlerle güçlen, yolda kal.",
+        "durationLabel": "≈ 1–2 dk"
+      },
+      "gofret-kulesi": {
+        "enabled": true,
+        "title": "Gofret Kulesi",
+        "scoreUnit": "kat",
+        "maxPlausible": {
+          "perMs": 300
+        },
+        "tagline": "Katman katman yüksel. Tek dokunuş, tek şans.",
+        "durationLabel": "≈ 1 dk"
+      },
+      "_test": {
+        "enabled": true,
+        "dev": true,
+        "title": "Test Oyunu",
+        "scoreUnit": "puan",
+        "maxPlausible": {
+          "perSecond": 30
+        },
+        "tagline": "10 saniye. Dokun, puanı topla.",
+        "durationLabel": "10 sn"
+      }
+    },
+    "idle": {
+      "arenaScreensSec": 45,
+      "lobbySec": 90,
+      "inGameNoInputSec": 20,
+      "resultAutoReturnSec": 30
+    },
+    "leaderboard": {
+      "limit": 10,
+      "defaultScope": "today",
+      "refreshSec": 10,
+      "tvRotateSec": 12,
+      "tvCelebrateSec": 5
+    },
+    "name": {
+      "minLength": 2,
+      "maxLength": 12,
+      "maxSpaces": 2,
+      "tokenTtlMin": 60
+    },
+    "runs": {
+      "maxStartsPerMinute": 6,
+      "durationToleranceMs": 5000,
+      "maxDurationMs": 1800000,
+      "outboxRetrySec": 15
+    },
+    "moderation": {
+      "contentSafety": {
+        "enabled": true,
+        "apiVersion": "2024-09-01",
+        "categories": [
+          "Hate",
+          "Sexual",
+          "Violence",
+          "SelfHarm"
+        ],
+        "rejectAtSeverity": 2,
+        "blocklistName": "arena-names",
+        "timeoutMs": 2500
+      },
+      "foundry": {
+        "enabled": true,
+        "timeoutMs": 3000,
+        "maxTokens": 60
+      },
+      "totalBudgetMs": 3000,
+      "cacheMin": 30
+    },
+    "admin": {
+      "maxPinAttempts": 5,
+      "lockoutSec": 60,
+      "localModePin": "2760",
+      "_localModePinNote": "Yalnızca bu cihazın tarayıcı yönetimi ve localhost kiosk yönetimi içindir; genel skoru yönetmek için kimlik doğrulama değildir."
+    },
+    "audio": {
+      "enabled": true
+    },
+    "perf": {
+      "maxDpr": 2,
+      "autoDegradeBelowFps": 45,
+      "sampleSec": 3
+    },
+    "mascots": [
+      {
+        "id": "gunes",
+        "label": "Güneş",
+        "image": "persona:sun",
+        "color": "#FDB022",
+        "orb": [
+          "#ffb547",
+          "#ff6b3d"
+        ]
+      },
+      {
+        "id": "katman",
+        "label": "Katman",
+        "image": "persona:layers",
+        "color": "#38BDF8",
+        "orb": [
+          "#3fd9ff",
+          "#3a63ff"
+        ]
+      },
+      {
+        "id": "kalp",
+        "label": "Kalp",
+        "image": "persona:heart",
+        "color": "#F43F5E",
+        "orb": [
+          "#ff7a9c",
+          "#d6246e"
+        ]
+      },
+      {
+        "id": "kuyruklu",
+        "label": "Kuyruklu Yıldız",
+        "image": "persona:comet",
+        "color": "#A78BFA",
+        "orb": [
+          "#a98bff",
+          "#5b3df5"
+        ]
+      },
+      {
+        "id": "roket",
+        "label": "Roket",
+        "image": "arena:rocket",
+        "color": "#FB923C",
+        "orb": null
+      },
+      {
+        "id": "tac",
+        "label": "Taç",
+        "image": "arena:crown",
+        "color": "#FACC15",
+        "orb": null
+      }
+    ],
+    "products": [
+      {
+        "id": "biskuvi",
+        "label": "Bisküvi",
+        "image": "lab-base:biskuvi",
+        "color": "#E8B56A"
+      },
+      {
+        "id": "gofret",
+        "label": "Gofret",
+        "image": "lab-base:gofret",
+        "color": "#C98A3F"
+      },
+      {
+        "id": "cikolata",
+        "label": "Çikolata Bar",
+        "image": "lab-base:bar",
+        "color": "#5A3221"
+      },
+      {
+        "id": "kek",
+        "label": "Kek",
+        "image": "lab-base:kek",
+        "color": "#F2D27A"
+      }
+    ]
+  }
+}

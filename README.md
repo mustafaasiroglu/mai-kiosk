@@ -20,6 +20,15 @@ python local_server.py --port 8000
 For GitHub Pages, publish the branch and repository root that contain
 `index.html`. Use HTTPS or localhost for Live mode and camera access.
 
+## Yıldız Arena
+
+Three competitive mini games with a leaderboard per game, mascot and name entry,
+and three-layer name moderation. Specs and progress notes are in `docs/arena/`
+(Turkish); the client/server contract is `arena/API.md`.
+
+- Games: **Lezzet Kesici** (60 s slicing), **Gofret Kulesi** (stacking until a miss) and **Yıldız Koşusu** (3-lane runner). Each game lives in `arena/games/<id>/`
+  with its own unit tests and browser test; the lobby shows a live, silent preview of each game.
+
 ## Live setup
 
 ### 1. Microsoft Foundry

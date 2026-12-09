@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Yıldız Arena modülleri tarayıcıda ES modülü olarak yüklenir; bu dosya yalnız Node testleri ve kontrol betiği için modül türünü belirtir. Bağımlılık içermez."
+}
